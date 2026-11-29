@@ -30,11 +30,11 @@ c11: $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c src/rosetta_hw_primitives.c -o $(BUILD_DIR)/rosetta_hw_primitives.o
 	$(CC) $(CFLAGS) $(BUILD_DIR)/rosetta_omni_codex.o src/rosetta_omni_cli.c -o $(BUILD_DIR)/rosetta_omni_cli
 	$(CC) $(CFLAGS) $(BUILD_DIR)/rosetta_omni_codex.o $(BUILD_DIR)/sha256_ledger.o $(BUILD_DIR)/rosetta_hw_primitives.o src/rosetta_hw_cli.c -o $(BUILD_DIR)/rosetta_hw_cli
-	$(CC) $(CFLAGS) $(BUILD_DIR)/rosetta_omni_codex.o $(BUILD_DIR)/sha256_ledger.o tests/test_rosetta_omni_c11.c -o $(BUILD_DIR)/test_rosetta_omni_c11
+	$(CC) $(CFLAGS) $(BUILD_DIR)/rosetta_omni_codex.o $(BUILD_DIR)/sha256_ledger.o $(BUILD_DIR)/rosetta_hw_primitives.o tests/test_rosetta_omni_c11.c -o $(BUILD_DIR)/test_rosetta_omni_c11
 	./$(BUILD_DIR)/test_rosetta_omni_c11
 
 ubsan: $(BUILD_DIR)
-	$(CC) $(SANFLAGS) src/rosetta_omni_codex.c src/sha256_ledger.c tests/test_rosetta_omni_c11.c -o $(BUILD_DIR)/test_rosetta_omni_ubsan
+	$(CC) $(SANFLAGS) src/rosetta_omni_codex.c src/sha256_ledger.c src/rosetta_hw_primitives.c tests/test_rosetta_omni_c11.c -o $(BUILD_DIR)/test_rosetta_omni_ubsan
 	./$(BUILD_DIR)/test_rosetta_omni_ubsan
 	$(CC) $(SANFLAGS) src/rosetta_omni_codex.c src/rosetta_omni_cli.c -o $(BUILD_DIR)/rosetta_omni_cli_ubsan
 	./$(BUILD_DIR)/rosetta_omni_cli_ubsan --canonical-vectors > $(BUILD_DIR)/ubsan_vectors.txt

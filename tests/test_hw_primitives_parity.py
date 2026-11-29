@@ -60,6 +60,32 @@ def _parse_tagged(stdout: str, prefix: str) -> List[Dict[str, str]]:
 
 
 class TestHardwarePrimitivesParity(unittest.TestCase):
+    def test_wire64_full_64bit_seal_and_adversarial_guards(self) -> None:
+        sw = 0x1122334455667788
+        fk = 0xAABBCCDD
+        lw = feistel64_involution(sw, fk)
+        g1 = CanonicalWireGate()
+        g2 = CanonicalWireGate()
+        g1.dispatch(
+            WireRequest(
+                cycle_n=1, n_star_limit=10, state_word=sw, rx_loopback_word=lw,
+                feistel_key32=fk, integrity_num=1000, integrity_den=1000,
+                requested_mv=5000, pillar_id=PILLAR_II_LEDGER_COMMIT,
+                l01_warrant_ok=1, hw_readback_ok=1, l01_seal_tag=0x0100000000000000,
+            )
+        )
+        g2.dispatch(
+            WireRequest(
+                cycle_n=1, n_star_limit=10, state_word=sw, rx_loopback_word=lw,
+                feistel_key32=fk, integrity_num=1000, integrity_den=1000,
+                requested_mv=5000, pillar_id=PILLAR_II_LEDGER_COMMIT,
+                l01_warrant_ok=1, hw_readback_ok=1, l01_seal_tag=0x0200000000000000,
+            )
+        )
+        self.assertNotEqual(g1.chain_sha256, g2.chain_sha256)
+        self.assertFalse(wht8_roundtrip_and_parseval((1, 2, 3, 4, 5, 6, 7, 8), (1 << 62,) * 8))
+        self.assertFalse(ntt8_65537_verify_parseval((65537, 0, 0, 0, 0, 0, 0, 0), (0,) * 8))
+
     def test_exhaustive_moreau_bijection_across_all_zones(self) -> None:
         # Proves exact lossless inversion inside, on, and outside [-C, +C] with 0 extra sign bits
         for care_c in (0, 1, 5, 15):

@@ -404,6 +404,8 @@ def rosetta_omni_step(
         else:
             next_stage = STAGE_RAW
             faults |= HOLD_ROSETTA_LADDER_CLIMBING
+        if fr.anomaly_score > 0:
+            faults |= TRAP_ANOMALY_QUARANTINE
         if fr.hpis_ack != 0:
             faults |= FAULT_ROSETTA3_TRANSPORTAL_BREACH
 
@@ -417,6 +419,8 @@ def rosetta_omni_step(
         else:
             next_stage = STAGE_RAW
             faults |= HOLD_ROSETTA_LADDER_CLIMBING
+        if fr.anomaly_score > 0:
+            faults |= TRAP_ANOMALY_QUARANTINE
         if fr.hpis_ack != 0:
             faults |= FAULT_ROSETTA3_TRANSPORTAL_BREACH
 
@@ -481,8 +485,17 @@ def rosetta_omni_step(
                 ]
                 pi_phi = [_clamp_int(phi[i], -b_lim, b_lim) for i in range(3)]
                 fp_ok = all(pi_phi[i] == phi[i] for i in range(3))
+                i32_sym_max = 2147483647
                 fwd_ok = all(y_k[i] == phi[i] for i in range(3))
-                rev_ok = all((y_k[i] - (phi[i] - st.x[i])) == st.x[i] for i in range(3))
+                bus_s1 = [y_k[i] - eps_damped[i] for i in range(3)]
+                bus_s2 = [bus_s1[i] - u_k[i] for i in range(3)]
+                x_rev = [bus_s2[i] - fr.xi[i] for i in range(3)]
+                rev_ok = all(
+                    (-i32_sym_max <= bus_s1[i] <= i32_sym_max)
+                    and (-i32_sym_max <= bus_s2[i] <= i32_sym_max)
+                    and (x_rev[i] == st.x[i])
+                    for i in range(3)
+                )
                 l1_state = abs(phi[0]) + abs(phi[1]) + abs(phi[2])
                 l1_ctrl = abs(u_k[0]) + abs(u_k[1]) + abs(u_k[2])
                 safety_ok = l1_state <= fr.energy_max
@@ -613,7 +626,7 @@ class SoftwareWitnessWAL:
                 raise ValueError("Malformed SHA-256 hex digest")
             if not payload.startswith(f"seq={expected_seq}|"):
                 raise ValueError(f"Sequence discontinuity at seq={expected_seq}")
-            if f"|prev={expected_prev}" not in payload:
+            if not payload.endswith(f"|prev={expected_prev}"):
                 raise ValueError(f"Broken hash chain at seq={expected_seq}")
             calc = hashlib.sha256(payload.encode("utf-8")).hexdigest()
             if calc != rec_hash:

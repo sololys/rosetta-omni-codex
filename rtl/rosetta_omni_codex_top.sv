@@ -44,8 +44,11 @@ module omni_candidate_unit (
     logic signed [63:0] ed0_64, ed1_64, ed2_64;
     logic signed [63:0] b_lim;
 
+    localparam logic signed [63:0] I32_SYM_MAX = 64'sd2147483647;
     logic signed [63:0] phi0, phi1, phi2;
     logic signed [63:0] pi0, pi1, pi2;
+    logic signed [63:0] s1_0, s1_1, s1_2;
+    logic signed [63:0] s2_0, s2_1, s2_2;
     logic signed [63:0] rev0, rev1, rev2;
     logic signed [63:0] abs_p0, abs_p1, abs_p2;
     logic signed [63:0] abs_u0, abs_u1, abs_u2;
@@ -79,10 +82,22 @@ module omni_candidate_unit (
         fp_ok  = (pi0 == phi0) && (pi1 == phi1) && (pi2 == phi2);
         fwd_ok = (y0_64 == phi0) && (y1_64 == phi1) && (y2_64 == phi2);
 
-        rev0   = y0_64 - (phi0 - x0_64);
-        rev1   = y1_64 - (phi1 - x1_64);
-        rev2   = y2_64 - (phi2 - x2_64);
-        rev_ok = (rev0 == x0_64) && (rev1 == x1_64) && (rev2 == x2_64);
+        s1_0   = y0_64 - ed0_64;
+        s1_1   = y1_64 - ed1_64;
+        s1_2   = y2_64 - ed2_64;
+        s2_0   = s1_0 - u0_64;
+        s2_1   = s1_1 - u1_64;
+        s2_2   = s1_2 - u2_64;
+        rev0   = s2_0 - xi0_64;
+        rev1   = s2_1 - xi1_64;
+        rev2   = s2_2 - xi2_64;
+        rev_ok = (s1_0 >= -I32_SYM_MAX) && (s1_0 <= I32_SYM_MAX)
+              && (s1_1 >= -I32_SYM_MAX) && (s1_1 <= I32_SYM_MAX)
+              && (s1_2 >= -I32_SYM_MAX) && (s1_2 <= I32_SYM_MAX)
+              && (s2_0 >= -I32_SYM_MAX) && (s2_0 <= I32_SYM_MAX)
+              && (s2_1 >= -I32_SYM_MAX) && (s2_1 <= I32_SYM_MAX)
+              && (s2_2 >= -I32_SYM_MAX) && (s2_2 <= I32_SYM_MAX)
+              && (rev0 == x0_64) && (rev1 == x1_64) && (rev2 == x2_64);
 
         abs_p0 = (phi0 < 64'sd0) ? -phi0 : phi0;
         abs_p1 = (phi1 < 64'sd0) ? -phi1 : phi1;
@@ -511,6 +526,9 @@ module rosetta_omni_codex_top (
                     nstage = STAGE_RAW;
                     faults = faults | HOLD_ROSETTA_LADDER_CLIMBING;
                 end
+                if (anomaly_score > 32'd0) begin
+                    faults = faults | TRAP_ANOMALY_QUARANTINE;
+                end
                 if (hpis_ack) begin
                     faults = faults | FAULT_ROSETTA3_TRANSPORTAL_BREACH;
                 end
@@ -522,6 +540,9 @@ module rosetta_omni_codex_top (
                 end else begin
                     nstage = STAGE_RAW;
                     faults = faults | HOLD_ROSETTA_LADDER_CLIMBING;
+                end
+                if (anomaly_score > 32'd0) begin
+                    faults = faults | TRAP_ANOMALY_QUARANTINE;
                 end
                 if (hpis_ack) begin
                     faults = faults | FAULT_ROSETTA3_TRANSPORTAL_BREACH;

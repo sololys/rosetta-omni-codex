@@ -7,11 +7,25 @@
 
 #include "sha256_ledger.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+static int is_lower_hex64(const char *s) {
+    size_t i;
+    for (i = 0U; i < 64U; ++i) {
+        char c = s[i];
+        int ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+        if (!ok) {
+            return 0;
+        }
+    }
+    return s[64U] == '\0' ? 1 : 0;
+}
 
 static const uint32_t K256[64] = {
     0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U,
@@ -272,10 +286,16 @@ int rosetta_wal_verify_file(const char *path, uint64_t *records_out) {
         size_t len = strlen(buf);
         char *hash_sep;
         char *prev_sep;
+        char *endptr = NULL;
+        unsigned long long parsed_ull = 0ULL;
         uint8_t computed[32];
         char computed_hex[65];
-        uint64_t parsed_seq = 0ULL;
 
+        /* Reject overlong or torn lines missing newline before EOF */
+        if (len == sizeof(buf) - 1U && buf[len - 1U] != '\n') {
+            (void)fclose(fp);
+            return -1;
+        }
         while (len > 0U && (buf[len - 1U] == '\n' || buf[len - 1U] == '\r')) {
             buf[--len] = '\0';
         }
@@ -283,17 +303,27 @@ int rosetta_wal_verify_file(const char *path, uint64_t *records_out) {
             continue;
         }
         hash_sep = strstr(buf, "|hash=");
-        if (hash_sep == NULL || strlen(hash_sep + 6) != 64U) {
+        if (hash_sep == NULL || !is_lower_hex64(hash_sep + 6)) {
             (void)fclose(fp);
             return -1;
         }
         *hash_sep = '\0';
-        if (sscanf(buf, "seq=%" SCNu64 "|", &parsed_seq) != 1 || parsed_seq != expected_seq) {
+
+        if (strncmp(buf, "seq=", 4U) != 0 || buf[4] < '0' || buf[4] > '9') {
             (void)fclose(fp);
             return -1;
         }
+        errno = 0;
+        parsed_ull = strtoull(buf + 4, &endptr, 10);
+        if (errno != 0 || endptr == NULL || *endptr != '|' || (uint64_t)parsed_ull != expected_seq) {
+            (void)fclose(fp);
+            return -1;
+        }
+
         prev_sep = strstr(buf, "|prev=");
-        if (prev_sep == NULL || strncmp(prev_sep + 6, expected_prev, 64U) != 0) {
+        if (prev_sep == NULL
+            || strncmp(prev_sep + 6, expected_prev, 64U) != 0
+            || prev_sep[6U + 64U] != '\0') {
             (void)fclose(fp);
             return -1;
         }

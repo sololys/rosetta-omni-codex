@@ -74,12 +74,16 @@ class GateVerdict:
 def _canonical_witness_hash(
     candidate: PRCandidate, verdict: str, reasons: Tuple[str, ...]
 ) -> str:
+    body_sha = hashlib.sha256((candidate.body or "").encode("utf-8")).hexdigest()
     payload = {
         "actor": candidate.actor,
         "author_association": candidate.author_association,
         "title": candidate.title,
+        "body_sha256": body_sha,
         "changed_files": list(candidate.changed_files),
         "verify_passed": candidate.verify_passed,
+        "recent_pr_count": candidate.recent_pr_count,
+        "maintainer_w_ext_approved": candidate.maintainer_w_ext_approved,
         "verdict": verdict,
         "reasons": list(reasons),
     }
@@ -210,7 +214,14 @@ def _changed_files_from_git(base_ref: str) -> Tuple[str, ...]:
         check=False,
     )
     if proc.returncode != 0:
-        return ()
+        proc = subprocess.run(
+            ["git", "diff", "--name-only", base_ref, "HEAD"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            return ()
     return tuple(
         line.strip().removeprefix("./").lstrip("/")
         for line in proc.stdout.splitlines()

@@ -32,6 +32,10 @@ BOUNDARY_FRAME_BYTES: int = 32
 BOUNDARY_FRAME_BITS: int = 256
 BOUNDARY_RING_SLOTS: int = 64
 BOUNDARY_MAX_BITS: int = 16384
+WORM_RESIDUE_MAX_5B: int = 15
+
+WHT8_MAX_TIME_MAG: int = 67_108_864
+WHT8_MAX_FREQ_MAG: int = 536_870_912
 
 NTT65537_MOD: int = 65537
 NTT65537_INV_N8: int = 57345
@@ -216,11 +220,17 @@ class FiniteBoundaryRing:
         epoch_low: int,
         eps_residue: Sequence[int] = (0, 0, 0),
     ) -> int:
-        if l01_drain_ack != 0 and l01_seal != 0 and self.used_slots > 0:
-            self.rd_ptr = (self.rd_ptr + 1) & (BOUNDARY_RING_SLOTS - 1)
-            self.used_slots -= 1
-            self.bits_used = self.used_slots * BOUNDARY_FRAME_BITS
-            self.total_archived_ever += 1
+        if l01_drain_ack != 0:
+            if l01_seal != L01_CANONICAL_TOKEN:
+                self.monotone_or_fuse = 1
+                self.verdict = VERDICT_KILL
+                self.rail_mv = RAIL_MV_REST
+                return self.verdict
+            if self.used_slots > 0:
+                self.rd_ptr = (self.rd_ptr + 1) & (BOUNDARY_RING_SLOTS - 1)
+                self.used_slots -= 1
+                self.bits_used = self.used_slots * BOUNDARY_FRAME_BITS
+                self.total_archived_ever += 1
 
         if l01_reset_fuse != 0 and commit_req == 0:
             if l01_seal == L01_CANONICAL_TOKEN and self.used_slots < BOUNDARY_RING_SLOTS:
@@ -250,6 +260,14 @@ class FiniteBoundaryRing:
                 return self.verdict
             if zero_residual_ok == 0 or trinity_xor_ok == 0 or l01_seal == 0:
                 self.verdict = VERDICT_HOLD
+                self.rail_mv = RAIL_MV_REST
+                return self.verdict
+            if len(eps_residue) != 3 or any(
+                int(r) < -WORM_RESIDUE_MAX_5B or int(r) > WORM_RESIDUE_MAX_5B
+                for r in eps_residue
+            ):
+                self.monotone_or_fuse = 1
+                self.verdict = VERDICT_KILL
                 self.rail_mv = RAIL_MV_REST
                 return self.verdict
 
@@ -298,6 +316,10 @@ def wht8_forward(in_vec: Sequence[int]) -> Tuple[int, ...]:
 
 
 def wht8_roundtrip_and_parseval(in_vec: Sequence[int], rx_freq_vec: Sequence[int]) -> bool:
+    if any(abs(int(in_vec[i])) > WHT8_MAX_TIME_MAG for i in range(8)):
+        return False
+    if any(abs(int(rx_freq_vec[i])) > WHT8_MAX_FREQ_MAG for i in range(8)):
+        return False
     back = wht8_forward(rx_freq_vec)
     if any(back[i] != int(in_vec[i]) * 8 for i in range(8)):
         return False
@@ -306,7 +328,19 @@ def wht8_roundtrip_and_parseval(in_vec: Sequence[int], rx_freq_vec: Sequence[int
     return e_freq == 8 * e_time
 
 
+def mod65537_reduce(x: int) -> int:
+    x &= 0xFFFFFFFF
+    lo = x & 0xFFFF
+    hi = x >> 16
+    diff = lo - hi
+    if diff < 0:
+        diff += NTT65537_MOD
+    return diff
+
+
 def mod65537_mul(a: int, b: int) -> int:
+    a = mod65537_reduce(a)
+    b = mod65537_reduce(b)
     if a == 65536 and b == 65536:
         return 1
     if a == 65536:
@@ -323,7 +357,7 @@ def mod65537_mul(a: int, b: int) -> int:
 
 
 def _ntt65537_core(in_vec: Sequence[int], roots: Sequence[int]) -> List[int]:
-    a = [int(in_vec[BITREV8_LUT[i]]) for i in range(8)]
+    a = [mod65537_reduce(int(in_vec[BITREV8_LUT[i]])) for i in range(8)]
     for i in range(0, 8, 2):
         t = mod65537_mul(a[i + 1], roots[0])
         u = a[i]
@@ -356,6 +390,10 @@ def ntt8_65537_inverse(freq_vec: Sequence[int]) -> Tuple[int, ...]:
 
 
 def ntt8_65537_verify_parseval(in_vec: Sequence[int], freq_vec: Sequence[int]) -> bool:
+    if any(int(v) < 0 or int(v) >= NTT65537_MOD for v in in_vec):
+        return False
+    if any(int(v) < 0 or int(v) >= NTT65537_MOD for v in freq_vec):
+        return False
     e_time = 0
     e_freq = 0
     for i in range(8):
@@ -397,19 +435,19 @@ def pack_canonical_wire64(req: WireRequest, prev_sha256: bytes, verdict: int) ->
         | (0x08 if req.l01_warrant_ok != 0 else 0)
         | (0x10 if req.hw_readback_ok != 0 else 0)
     )
-    seal_low56 = (req.l01_seal_tag & ((1 << 56) - 1)).to_bytes(7, "big")
     out = (
-        prev_sha256[:8]
+        prev_sha256[:7]
+        + bytes([req.pillar_id & 0xFF])
         + (req.cycle_n & UINT64_MAX).to_bytes(8, "big")
         + (req.n_star_limit & UINT64_MAX).to_bytes(8, "big")
         + (req.state_word & UINT64_MAX).to_bytes(8, "big")
         + (req.rx_loopback_word & UINT64_MAX).to_bytes(8, "big")
         + (req.integrity_num & 0xFFFFFFFF).to_bytes(4, "big")
         + (req.integrity_den & 0xFFFFFFFF).to_bytes(4, "big")
-        + (req.requested_mv & 0xFFFF).to_bytes(2, "big")
-        + bytes([req.pillar_id & 0xFF, verdict & 0xFF, flags])
         + (req.feistel_key32 & 0xFFFFFFFF).to_bytes(4, "big")
-        + seal_low56
+        + (req.requested_mv & 0xFFFF).to_bytes(2, "big")
+        + bytes([verdict & 0xFF, flags])
+        + (req.l01_seal_tag & UINT64_MAX).to_bytes(8, "big")
     )
     assert len(out) == 64
     return out
@@ -443,14 +481,18 @@ class CanonicalWireGate:
         topo_ok = (
             feistel64_return_bus_xor(req.state_word, req.rx_loopback_word, req.feistel_key32) == 0
         )
-        integ_ok = req.integrity_den > 0 and (
-            req.integrity_num * INTEGRITY_EXACT_DEN >= INTEGRITY_MIN_NUM * req.integrity_den
+        integ_ok = (
+            req.integrity_den > 0
+            and req.integrity_num <= req.integrity_den
+            and (req.integrity_num * INTEGRITY_EXACT_DEN >= INTEGRITY_MIN_NUM * req.integrity_den)
         )
 
         if (
             not clock_ok
             or not topo_ok
             or not integ_ok
+            or req.requested_mv <= 0
+            or req.requested_mv > RAIL_MV_OPEN
             or req.is_pressure != 0
             or req.ambiguity_flag != 0
             or req.pillar_id < PILLAR_I_GATE_EVAL

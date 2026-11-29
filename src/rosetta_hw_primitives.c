@@ -55,6 +55,9 @@ void rosetta_moreau_split3d(
     int32_t eps_residue_out[3]
 ) {
     int i;
+    if (eps_raw == NULL || eps_damped_out == NULL || eps_residue_out == NULL) {
+        return;
+    }
     for (i = 0; i < 3; ++i) {
         int32_t d = rosetta_moreau_deadzone(eps_raw[i], care_c);
         int64_t r = (int64_t)eps_raw[i] - (int64_t)d;
@@ -73,6 +76,11 @@ void rosetta_moreau_reconstruct3d(
     int32_t x_pre_rec_out[3]
 ) {
     int i;
+    if (phi_c == NULL || xi == NULL || u_act == NULL
+        || eps_damped == NULL || eps_residue == NULL
+        || eps_raw_rec_out == NULL || x_pre_rec_out == NULL) {
+        return;
+    }
     for (i = 0; i < 3; ++i) {
         int64_t e_rec = (int64_t)eps_damped[i] + (int64_t)eps_residue[i];
         int64_t y_raw_rec = (int64_t)phi_c[i] + (int64_t)eps_residue[i];
@@ -266,12 +274,24 @@ uint8_t rosetta_boundary_ring_step(
     uint8_t epoch_low,
     const int32_t eps_residue[3]
 ) {
-    /* Level 01 archival drain of oldest verified slot (never zeroes slot contents) */
-    if (l01_drain_ack != 0U && l01_seal != 0ULL && bank->used_slots > 0U) {
-        bank->rd_ptr = (uint8_t)((bank->rd_ptr + 1U) & (BOUNDARY_RING_SLOTS - 1U));
-        bank->used_slots = (uint8_t)(bank->used_slots - 1U);
-        bank->bits_used = (uint32_t)bank->used_slots * BOUNDARY_FRAME_BITS;
-        bank->total_archived_ever += 1ULL;
+    if (bank == NULL) {
+        return (uint8_t)VERDICT_KILL;
+    }
+
+    /* Level 01 archival drain requires canonical L01 token; spoofed drain blows fuse */
+    if (l01_drain_ack != 0U) {
+        if (l01_seal != L01_CANONICAL_TOKEN) {
+            bank->monotone_or_fuse = 1U;
+            bank->verdict = (uint8_t)VERDICT_KILL;
+            bank->rail_mv = RAIL_MV_REST;
+            return bank->verdict;
+        }
+        if (bank->used_slots > 0U) {
+            bank->rd_ptr = (uint8_t)((bank->rd_ptr + 1U) & (BOUNDARY_RING_SLOTS - 1U));
+            bank->used_slots = (uint8_t)(bank->used_slots - 1U);
+            bank->bits_used = (uint32_t)bank->used_slots * BOUNDARY_FRAME_BITS;
+            bank->total_archived_ever += 1ULL;
+        }
     }
 
     /* Level 01 monotone fuse reset allowed ONLY when capacity exists & L01 seal present */
@@ -309,6 +329,16 @@ uint8_t rosetta_boundary_ring_step(
         }
         if (zero_residual_ok == 0U || trinity_xor_ok == 0U || l01_seal == 0ULL) {
             bank->verdict = (uint8_t)VERDICT_HOLD;
+            bank->rail_mv = RAIL_MV_REST;
+            return bank->verdict;
+        }
+        if (eps_residue == NULL
+            || eps_residue[0] < -WORM_RESIDUE_MAX_5B || eps_residue[0] > WORM_RESIDUE_MAX_5B
+            || eps_residue[1] < -WORM_RESIDUE_MAX_5B || eps_residue[1] > WORM_RESIDUE_MAX_5B
+            || eps_residue[2] < -WORM_RESIDUE_MAX_5B || eps_residue[2] > WORM_RESIDUE_MAX_5B) {
+            /* Refuse silent 5-bit residue clamping -> fail-closed monotone KILL */
+            bank->monotone_or_fuse = 1U;
+            bank->verdict = (uint8_t)VERDICT_KILL;
             bank->rail_mv = RAIL_MV_REST;
             return bank->verdict;
         }
@@ -376,6 +406,18 @@ int rosetta_wht8_roundtrip_and_parseval(
     uint64_t e_freq = 0ULL;
     int i;
 
+    if (in_vec == NULL || rx_freq_vec == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 8; ++i) {
+        int64_t x64 = (int64_t)in_vec[i];
+        int64_t f64 = rx_freq_vec[i];
+        if (x64 < -WHT8_MAX_TIME_MAG || x64 > WHT8_MAX_TIME_MAG
+            || f64 < -WHT8_MAX_FREQ_MAG || f64 > WHT8_MAX_FREQ_MAG) {
+            return 0;
+        }
+    }
+
     for (i = 0; i < 8; i += 2) {
         s1[i]     = rx_freq_vec[i] + rx_freq_vec[i + 1];
         s1[i + 1] = rx_freq_vec[i] - rx_freq_vec[i + 1];
@@ -403,11 +445,24 @@ int rosetta_wht8_roundtrip_and_parseval(
     return (e_freq == 8ULL * e_time) ? 1 : 0;
 }
 
+uint32_t rosetta_mod65537_reduce(uint32_t x) {
+    /* Exact division-free Fermat reduction for ALL uint32_t: 2^16 == -1 (mod 65537) */
+    uint32_t lo = x & 0xFFFFU;
+    uint32_t hi = x >> 16U;
+    int32_t diff = (int32_t)lo - (int32_t)hi;
+    if (diff < 0) {
+        diff += (int32_t)NTT65537_MOD;
+    }
+    return (uint32_t)diff;
+}
+
 uint32_t rosetta_mod65537_mul(uint32_t a, uint32_t b) {
     uint32_t prod;
     uint32_t lo;
     uint32_t hi;
     int32_t diff;
+    a = rosetta_mod65537_reduce(a);
+    b = rosetta_mod65537_reduce(b);
     if (a == 65536U && b == 65536U) {
         return 1U;
     }
@@ -447,7 +502,7 @@ static void ntt8_65537_core(
     uint32_t a[8];
     uint32_t i;
     for (i = 0U; i < 8U; ++i) {
-        a[i] = in_vec[BITREV8_LUT[i]];
+        a[i] = rosetta_mod65537_reduce(in_vec[BITREV8_LUT[i]]);
     }
     for (i = 0U; i < 8U; i += 2U) {
         ntt65537_butterfly(&a[i], &a[i + 1U], roots[0]);
@@ -484,6 +539,14 @@ int rosetta_ntt8_65537_verify_parseval(
     uint32_t e_time = 0U;
     uint32_t e_freq = 0U;
     uint32_t i;
+    if (in_vec == NULL || freq_vec == NULL) {
+        return 0;
+    }
+    for (i = 0U; i < 8U; ++i) {
+        if (in_vec[i] >= NTT65537_MOD || freq_vec[i] >= NTT65537_MOD) {
+            return 0;
+        }
+    }
     for (i = 0U; i < 8U; ++i) {
         uint32_t dual_idx = (8U - i) & 7U;
         e_time += rosetta_mod65537_mul(in_vec[i], in_vec[i]);
@@ -505,33 +568,48 @@ void rosetta_pack_canonical_wire64(
     uint8_t verdict,
     uint8_t out_bytes[64]
 ) {
+    /*
+     * Naturally aligned 64-byte BIG_ENDIAN wire layout (zero field truncation):
+     *   [0..6]   prev_sha256[0..6] (56-bit inline anchor; full 256-bit prev_sha256 is hashed in chain_input)
+     *   [7]      pillar_id         (full 8-bit field)
+     *   [8..15]  cycle_n           (64-bit BE, 8B aligned)
+     *   [16..23] n_star_limit      (64-bit BE, 8B aligned)
+     *   [24..31] state_word        (64-bit BE, 8B aligned)
+     *   [32..39] rx_loopback_word  (64-bit BE, 8B aligned)
+     *   [40..43] integrity_num     (32-bit BE, 4B aligned)
+     *   [44..47] integrity_den     (32-bit BE, 4B aligned)
+     *   [48..51] feistel_key32     (32-bit BE, 4B aligned)
+     *   [52..53] requested_mv      (16-bit BE, 2B aligned)
+     *   [54]     verdict           (8-bit)
+     *   [55]     flags             (8-bit)
+     *   [56..63] l01_seal_tag      (full 64-bit BE, 8B aligned — zero MSB truncation!)
+     */
     uint8_t flags = 0U;
+    if (out_bytes == NULL) {
+        return;
+    }
     memset(out_bytes, 0, 64U);
-    memcpy(&out_bytes[0], prev_sha256, 8U);
+    if (req == NULL || prev_sha256 == NULL) {
+        return;
+    }
+    memcpy(&out_bytes[0], prev_sha256, 7U);
+    out_bytes[7] = req->pillar_id;
     write_be64(&out_bytes[8],  req->cycle_n);
     write_be64(&out_bytes[16], req->n_star_limit);
     write_be64(&out_bytes[24], req->state_word);
     write_be64(&out_bytes[32], req->rx_loopback_word);
     write_be32(&out_bytes[40], req->integrity_num);
     write_be32(&out_bytes[44], req->integrity_den);
-    write_be16(&out_bytes[48], req->requested_mv);
-    out_bytes[50] = req->pillar_id;
-    out_bytes[51] = verdict;
+    write_be32(&out_bytes[48], req->feistel_key32);
+    write_be16(&out_bytes[52], req->requested_mv);
+    out_bytes[54] = verdict;
     if (req->is_pressure != 0U)    flags |= 0x01U;
     if (req->ambiguity_flag != 0U) flags |= 0x02U;
     if (req->swarm_conflict != 0U) flags |= 0x04U;
     if (req->l01_warrant_ok != 0U) flags |= 0x08U;
     if (req->hw_readback_ok != 0U) flags |= 0x10U;
-    out_bytes[52] = flags;
-    write_be32(&out_bytes[53], req->feistel_key32);
-    /* Lower 56 bits of l01_seal_tag in bytes 57..63 */
-    out_bytes[57] = (uint8_t)((req->l01_seal_tag >> 48U) & 0xFFU);
-    out_bytes[58] = (uint8_t)((req->l01_seal_tag >> 40U) & 0xFFU);
-    out_bytes[59] = (uint8_t)((req->l01_seal_tag >> 32U) & 0xFFU);
-    out_bytes[60] = (uint8_t)((req->l01_seal_tag >> 24U) & 0xFFU);
-    out_bytes[61] = (uint8_t)((req->l01_seal_tag >> 16U) & 0xFFU);
-    out_bytes[62] = (uint8_t)((req->l01_seal_tag >> 8U) & 0xFFU);
-    out_bytes[63] = (uint8_t)(req->l01_seal_tag & 0xFFU);
+    out_bytes[55] = flags;
+    write_be64(&out_bytes[56], req->l01_seal_tag);
 }
 
 static void append_wire_sha256(
@@ -579,13 +657,26 @@ uint8_t rosetta_wire_gate_dispatch(
                    req->state_word, req->rx_loopback_word, req->feistel_key32
                ) == 0ULL) ? 1 : 0;
 
+    if (sys == NULL) {
+        return (uint8_t)VERDICT_KILL;
+    }
+    if (req == NULL) {
+        sys->monotone_kill_fuse = 1U;
+        sys->verdict = (uint8_t)VERDICT_KILL;
+        sys->output_mv = RAIL_MV_REST;
+        return sys->verdict;
+    }
+
     integ_ok = (req->integrity_den > 0U
+                && req->integrity_num <= req->integrity_den
                 && ((uint64_t)req->integrity_num * (uint64_t)INTEGRITY_EXACT_DEN
                     >= (uint64_t)INTEGRITY_MIN_NUM * (uint64_t)req->integrity_den)) ? 1 : 0;
 
     if (clock_ok == 0
         || topo_ok == 0
         || integ_ok == 0
+        || req->requested_mv == 0U
+        || req->requested_mv > RAIL_MV_OPEN
         || req->is_pressure != 0U
         || req->ambiguity_flag != 0U
         || req->pillar_id < PILLAR_I_GATE_EVAL

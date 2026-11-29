@@ -35,6 +35,11 @@ extern "C" {
 #define BOUNDARY_RING_SLOTS  64U
 #define BOUNDARY_MAX_BITS    16384U
 
+#define WHT8_MAX_TIME_MAG    67108864LL   /* 2^26: guarantees 8*x^2 and Parseval never wrap 64b */
+#define WHT8_MAX_FREQ_MAG    536870912LL  /* 2^29: 8 * WHT8_MAX_TIME_MAG */
+
+#define WORM_RESIDUE_MAX_5B  15
+
 #define NTT65537_MOD         65537U
 #define NTT65537_N           8U
 #define NTT65537_INV_N8      57345U /* 8 * 57345 == 7 * 65537 + 1 */
@@ -166,6 +171,7 @@ int  rosetta_wht8_roundtrip_and_parseval(
     const int64_t rx_freq_vec[8]
 );
 
+uint32_t rosetta_mod65537_reduce(uint32_t x);
 uint32_t rosetta_mod65537_mul(uint32_t a, uint32_t b);
 void rosetta_ntt8_65537_forward(const uint32_t in_vec[8], uint32_t freq_out[8]);
 void rosetta_ntt8_65537_inverse(const uint32_t freq_in[8], uint32_t time_out[8]);

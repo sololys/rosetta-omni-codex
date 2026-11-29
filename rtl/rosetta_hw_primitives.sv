@@ -306,7 +306,9 @@ module finite_boundary_ring64 (
     logic [63:0]  q_committed_ever;
     logic [63:0]  q_archived_ever;
 
-    assign eff_used = (l01_drain_ack && (l01_seal != 64'd0) && (q_used_slots > 7'd0))
+    logic drain_auth_bad;
+    assign drain_auth_bad = l01_drain_ack && (l01_seal != L01_CANONICAL_TOKEN);
+    assign eff_used = (l01_drain_ack && (l01_seal == L01_CANONICAL_TOKEN) && (q_used_slots > 7'd0))
                     ? (q_used_slots - 7'd1) : q_used_slots;
 
     always_ff @(posedge clk or negedge rst_n) begin
@@ -320,13 +322,17 @@ module finite_boundary_ring64 (
             q_committed_ever <= 64'd0;
             q_archived_ever  <= 64'd0;
         end else if (step_en) begin
-            if (l01_drain_ack && (l01_seal != 64'd0) && (q_used_slots > 7'd0)) begin
+            if (l01_drain_ack && (l01_seal == L01_CANONICAL_TOKEN) && (q_used_slots > 7'd0)) begin
                 q_rd_ptr        <= q_rd_ptr + 6'd1;
                 q_used_slots    <= eff_used;
                 q_archived_ever <= q_archived_ever + 64'd1;
             end
 
-            if (l01_reset_fuse && !commit_req) begin
+            if (drain_auth_bad) begin
+                q_fuse    <= 1'b1;
+                q_verdict <= VERDICT_KILL;
+                q_rail_mv <= 16'd0;
+            end else if (l01_reset_fuse && !commit_req) begin
                 if ((l01_seal == L01_CANONICAL_TOKEN) && (eff_used < 7'd64)) begin
                     q_fuse    <= 1'b0;
                     q_verdict <= VERDICT_HOLD;
@@ -396,8 +402,10 @@ module wht8_spectral_sluice (
     logic signed [63:0] r2_0, r2_1, r2_2, r2_3, r2_4, r2_5, r2_6, r2_7;
     logic signed [63:0] bk0, bk1, bk2, bk3, bk4, bk5, bk6, bk7;
     logic signed [63:0] sx0, sx1, sx2, sx3, sx4, sx5, sx6, sx7;
+    localparam logic signed [63:0] WHT8_MAX_TIME = 64'sd67108864;
+    localparam logic signed [63:0] WHT8_MAX_FREQ = 64'sd536870912;
     logic [63:0]        e_time, e_freq;
-    logic               rt_ok;
+    logic               bound_ok, rt_ok;
 
     always_comb begin
         sx0 = x0; sx1 = x1; sx2 = x2; sx3 = x3;
@@ -436,7 +444,17 @@ module wht8_spectral_sluice (
         e_freq = (rx0 * rx0) + (f1 * f1) + (f2 * f2) + (f3 * f3)
                + (f4 * f4)   + (f5 * f5) + (f6 * f6) + (f7 * f7);
 
-        roundtrip_and_parseval_ok = rt_ok && (e_freq == (e_time << 3));
+        bound_ok = (sx0 >= -WHT8_MAX_TIME) && (sx0 <= WHT8_MAX_TIME)
+                && (sx1 >= -WHT8_MAX_TIME) && (sx1 <= WHT8_MAX_TIME)
+                && (sx2 >= -WHT8_MAX_TIME) && (sx2 <= WHT8_MAX_TIME)
+                && (sx3 >= -WHT8_MAX_TIME) && (sx3 <= WHT8_MAX_TIME)
+                && (sx4 >= -WHT8_MAX_TIME) && (sx4 <= WHT8_MAX_TIME)
+                && (sx5 >= -WHT8_MAX_TIME) && (sx5 <= WHT8_MAX_TIME)
+                && (sx6 >= -WHT8_MAX_TIME) && (sx6 <= WHT8_MAX_TIME)
+                && (sx7 >= -WHT8_MAX_TIME) && (sx7 <= WHT8_MAX_TIME)
+                && (rx0 >= -WHT8_MAX_FREQ) && (rx0 <= WHT8_MAX_FREQ);
+
+        roundtrip_and_parseval_ok = bound_ok && rt_ok && (e_freq == (e_time << 3));
     end
 endmodule
 
@@ -451,34 +469,38 @@ module ntt_bfly_65537 (
     output logic [16:0] v_out
 );
     localparam logic [16:0] MOD_P = 17'd65537;
+    logic [16:0]        u_red, v_red, w_red;
     logic [31:0]        prod;
     logic [15:0]        prod_lo, prod_hi;
     logic signed [17:0] diff_s;
     logic [16:0]        t_val;
     logic [17:0]        sum_raw;
 
-    assign prod    = (v_in & 17'h0FFFF) * (w_in & 17'h0FFFF);
+    assign u_red   = (u_in >= MOD_P) ? (u_in - MOD_P) : u_in;
+    assign v_red   = (v_in >= MOD_P) ? (v_in - MOD_P) : v_in;
+    assign w_red   = (w_in >= MOD_P) ? (w_in - MOD_P) : w_in;
+    assign prod    = (v_red & 17'h0FFFF) * (w_red & 17'h0FFFF);
     assign prod_lo = prod & 32'h0000_FFFF;
     assign prod_hi = prod >> 16;
 
     always_comb begin
         diff_s = $signed({2'b00, prod_lo}) - $signed({2'b00, prod_hi});
 
-        if ((v_in == 17'd65536) && (w_in == 17'd65536)) begin
+        if ((v_red == 17'd65536) && (w_red == 17'd65536)) begin
             t_val = 17'd1;
-        end else if (v_in == 17'd65536) begin
-            t_val = (w_in == 17'd0) ? 17'd0 : (MOD_P - w_in);
-        end else if (w_in == 17'd65536) begin
-            t_val = (v_in == 17'd0) ? 17'd0 : (MOD_P - v_in);
+        end else if (v_red == 17'd65536) begin
+            t_val = (w_red == 17'd0) ? 17'd0 : (MOD_P - w_red);
+        end else if (w_red == 17'd65536) begin
+            t_val = (v_red == 17'd0) ? 17'd0 : (MOD_P - v_red);
         end else if (diff_s < 18'sd0) begin
             t_val = diff_s + 18'sd65537;
         end else begin
             t_val = diff_s;
         end
 
-        sum_raw = {1'b0, u_in} + {1'b0, t_val};
+        sum_raw = {1'b0, u_red} + {1'b0, t_val};
         u_out   = (sum_raw >= 18'd65537) ? (sum_raw - 18'd65537) : sum_raw;
-        v_out   = (u_in >= t_val) ? (u_in - t_val) : (u_in + MOD_P - t_val);
+        v_out   = (u_red >= t_val) ? (u_red - t_val) : (u_red + MOD_P - t_val);
     end
 endmodule
 
@@ -494,20 +516,22 @@ module ntt_scale_inv8_65537 (
     logic signed [17:0] diff_s;
     logic [16:0]        scaled;
 
-    assign prod    = (val_in & 17'h0FFFF) * 16'd57345;
+    logic [16:0] val_red;
+    assign val_red = (val_in >= MOD_P) ? (val_in - MOD_P) : val_in;
+    assign prod    = (val_red & 17'h0FFFF) * 16'd57345;
     assign prod_lo = prod & 32'h0000_FFFF;
     assign prod_hi = prod >> 16;
 
     always_comb begin
         diff_s = $signed({2'b00, prod_lo}) - $signed({2'b00, prod_hi});
-        if (val_in == 17'd65536) begin
+        if (val_red == 17'd65536) begin
             scaled = MOD_P - INV_N_8;
         end else if (diff_s < 18'sd0) begin
             scaled = diff_s + 18'sd65537;
         end else begin
             scaled = diff_s;
         end
-        val_out = inv_mode ? scaled : val_in;
+        val_out = inv_mode ? scaled : val_red;
     end
 endmodule
 

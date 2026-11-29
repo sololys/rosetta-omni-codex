@@ -94,16 +94,27 @@ int rosetta_pi_care_violated(
     const int16_t m[3],
     uint8_t *both_nonzero_out
 ) {
-    int64_t s0 = (int64_t)s[0];
-    int64_t s1 = (int64_t)s[1];
-    int64_t s2 = (int64_t)s[2];
-    int64_t m0 = (int64_t)m[0];
-    int64_t m1 = (int64_t)m[1];
-    int64_t m2 = (int64_t)m[2];
+    int64_t s0, s1, s2, m0, m1, m2;
+    uint64_t norm_s, norm_m;
+    int64_t dot;
 
-    uint64_t norm_s = (uint64_t)(s0 * s0 + s1 * s1 + s2 * s2);
-    uint64_t norm_m = (uint64_t)(m0 * m0 + m1 * m1 + m2 * m2);
-    int64_t dot = s0 * m0 + s1 * m1 + s2 * m2;
+    if (s == NULL || m == NULL) {
+        if (both_nonzero_out != NULL) {
+            *both_nonzero_out = 0U;
+        }
+        return 1;
+    }
+
+    s0 = (int64_t)s[0];
+    s1 = (int64_t)s[1];
+    s2 = (int64_t)s[2];
+    m0 = (int64_t)m[0];
+    m1 = (int64_t)m[1];
+    m2 = (int64_t)m[2];
+
+    norm_s = (uint64_t)(s0 * s0 + s1 * s1 + s2 * s2);
+    norm_m = (uint64_t)(m0 * m0 + m1 * m1 + m2 * m2);
+    dot = s0 * m0 + s1 * m1 + s2 * m2;
 
     if (norm_s == 0ULL || norm_m == 0ULL) {
         if (both_nonzero_out != NULL) {
@@ -140,9 +151,21 @@ void rosetta_membrane_evaluate(
     rosetta_membrane_out_t *out
 ) {
     uint32_t faults = 0U;
-    uint8_t next_stage = st->stage;
+    uint8_t next_stage;
     uint8_t ready = 0U;
     uint64_t plane_xor = 0ULL;
+
+    if (out == NULL) {
+        return;
+    }
+    if (st == NULL || fr == NULL) {
+        out->rosetta_ready = 0U;
+        out->next_stage = (uint8_t)STAGE_RAW;
+        out->fault_mask = FAULT_INVALID_ENVELOPE;
+        out->canonical_digest = 0ULL;
+        return;
+    }
+    next_stage = st->stage;
 
     plane_xor = (fr->digest_symbol ^ fr->digest_control)
               | (fr->digest_control ^ fr->digest_silicon)
@@ -216,10 +239,33 @@ void rosetta_omni_step(
     uint8_t survivor_mask = 0U;
     uint8_t selected_idx = SELECTED_NONE;
     uint8_t rosetta_ready = 0U;
-    uint8_t next_stage = st->stage;
+    uint8_t next_stage;
     int32_t eps_damped[3] = {0, 0, 0};
     int32_t cand_next_x[3];
     int i;
+
+    if (res == NULL) {
+        return;
+    }
+    if (st == NULL || fr == NULL) {
+        res->verdict = (uint8_t)VERDICT_KILL;
+        res->rail_mv = RAIL_MV_REST;
+        res->next_stage = (uint8_t)STAGE_RAW;
+        res->kill_latched = 1U;
+        res->rosetta_ready = 0U;
+        res->selected_idx = SELECTED_NONE;
+        res->survivor_mask = 0U;
+        res->fault_mask = FAULT_INVALID_ENVELOPE;
+        for (i = 0; i < 3; ++i) {
+            res->eps_damped[i] = 0;
+            res->next_x[i] = 0;
+        }
+        res->epoch_seq = 0U;
+        res->committed_d2_count = 0ULL;
+        res->entropy_rj_total = 0ULL;
+        return;
+    }
+    next_stage = st->stage;
 
     cand_next_x[0] = st->x[0];
     cand_next_x[1] = st->x[1];
@@ -300,6 +346,9 @@ void rosetta_omni_step(
             next_stage = (uint8_t)STAGE_RAW;
             faults |= HOLD_ROSETTA_LADDER_CLIMBING;
         }
+        if (fr->anomaly_score > 0U) {
+            faults |= TRAP_ANOMALY_QUARANTINE;
+        }
         if (fr->hpis_ack != 0U) {
             faults |= FAULT_ROSETTA3_TRANSPORTAL_BREACH;
         }
@@ -311,6 +360,9 @@ void rosetta_omni_step(
         } else {
             next_stage = (uint8_t)STAGE_RAW;
             faults |= HOLD_ROSETTA_LADDER_CLIMBING;
+        }
+        if (fr->anomaly_score > 0U) {
+            faults |= TRAP_ANOMALY_QUARANTINE;
         }
         if (fr->hpis_ack != 0U) {
             faults |= FAULT_ROSETTA3_TRANSPORTAL_BREACH;
@@ -404,7 +456,9 @@ void rosetta_omni_step(
                 int safety_ok = 0;
 
                 for (i = 0; i < 3; ++i) {
-                    int64_t delta_i;
+                    const int64_t i32_sym_max = 2147483647LL;
+                    int64_t bus_s1;
+                    int64_t bus_s2;
                     phi[i] = (int64_t)st->x[i]
                            + (int64_t)fr->xi[i]
                            + (int64_t)fr->u_cand[k][i]
@@ -416,9 +470,14 @@ void rosetta_omni_step(
                     if ((int64_t)fr->reported_y[k][i] != phi[i]) {
                         fwd_ok = 0;
                     }
-                    delta_i = phi[i] - (int64_t)st->x[i];
-                    x_rev[i] = (int64_t)fr->reported_y[k][i] - delta_i;
-                    if (x_rev[i] != (int64_t)st->x[i]) {
+                    /* Non-tautological 32-bit return-bus unrolling: catches intermediate
+                     * xi + u cancellation wraps where 64-bit sum still lands in [-B, +B]. */
+                    bus_s1 = (int64_t)fr->reported_y[k][i] - (int64_t)eps_damped[i];
+                    bus_s2 = bus_s1 - (int64_t)fr->u_cand[k][i];
+                    x_rev[i] = bus_s2 - (int64_t)fr->xi[i];
+                    if (bus_s1 < -i32_sym_max || bus_s1 > i32_sym_max
+                        || bus_s2 < -i32_sym_max || bus_s2 > i32_sym_max
+                        || x_rev[i] != (int64_t)st->x[i]) {
                         rev_ok = 0;
                     }
                     l1_state += abs_i64(phi[i]);
