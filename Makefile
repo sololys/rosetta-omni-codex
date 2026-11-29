@@ -27,7 +27,9 @@ $(BUILD_DIR):
 c11: $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c src/rosetta_omni_codex.c -o $(BUILD_DIR)/rosetta_omni_codex.o
 	$(CC) $(CFLAGS) -c src/sha256_ledger.c -o $(BUILD_DIR)/sha256_ledger.o
+	$(CC) $(CFLAGS) -c src/rosetta_hw_primitives.c -o $(BUILD_DIR)/rosetta_hw_primitives.o
 	$(CC) $(CFLAGS) $(BUILD_DIR)/rosetta_omni_codex.o src/rosetta_omni_cli.c -o $(BUILD_DIR)/rosetta_omni_cli
+	$(CC) $(CFLAGS) $(BUILD_DIR)/rosetta_omni_codex.o $(BUILD_DIR)/sha256_ledger.o $(BUILD_DIR)/rosetta_hw_primitives.o src/rosetta_hw_cli.c -o $(BUILD_DIR)/rosetta_hw_cli
 	$(CC) $(CFLAGS) $(BUILD_DIR)/rosetta_omni_codex.o $(BUILD_DIR)/sha256_ledger.o tests/test_rosetta_omni_c11.c -o $(BUILD_DIR)/test_rosetta_omni_c11
 	./$(BUILD_DIR)/test_rosetta_omni_c11
 
@@ -36,21 +38,27 @@ ubsan: $(BUILD_DIR)
 	./$(BUILD_DIR)/test_rosetta_omni_ubsan
 	$(CC) $(SANFLAGS) src/rosetta_omni_codex.c src/rosetta_omni_cli.c -o $(BUILD_DIR)/rosetta_omni_cli_ubsan
 	./$(BUILD_DIR)/rosetta_omni_cli_ubsan --canonical-vectors > $(BUILD_DIR)/ubsan_vectors.txt
+	$(CC) $(SANFLAGS) src/rosetta_omni_codex.c src/sha256_ledger.c src/rosetta_hw_primitives.c src/rosetta_hw_cli.c -o $(BUILD_DIR)/rosetta_hw_cli_ubsan
+	./$(BUILD_DIR)/rosetta_hw_cli_ubsan > $(BUILD_DIR)/ubsan_hw_vectors.txt
 
 rtl: $(BUILD_DIR)
 	iverilog -g2012 -Wall -o $(BUILD_DIR)/tb_rosetta_omni_codex.vvp rtl/rosetta_membrane.sv rtl/rosetta_omni_codex_top.sv rtl/tb_rosetta_omni_codex.sv
 	vvp -N $(BUILD_DIR)/tb_rosetta_omni_codex.vvp > $(BUILD_DIR)/rtl_vectors.txt
 	@tail -n 1 $(BUILD_DIR)/rtl_vectors.txt
+	iverilog -g2012 -Wall -o $(BUILD_DIR)/tb_rosetta_hw_primitives.vvp rtl/rosetta_hw_primitives.sv rtl/tb_rosetta_hw_primitives.sv
+	vvp -N $(BUILD_DIR)/tb_rosetta_hw_primitives.vvp > $(BUILD_DIR)/rtl_hw_vectors.txt
+	@tail -n 1 $(BUILD_DIR)/rtl_hw_vectors.txt
 
 yosys: $(BUILD_DIR)
 	yosys -q -p "read_verilog -sv rtl/rosetta_membrane.sv rtl/rosetta_omni_codex_top.sv; hierarchy -check -top rosetta_omni_codex_top; proc; opt -fast; check -assert; scc -expect 0; stat -top rosetta_omni_codex_top" > $(BUILD_DIR)/yosys_stat.txt
-	@echo "[YOSYS_PASS] Synthesizable RTL verified (hierarchy -check, check -assert, scc -expect 0)."
+	yosys -q -p "read_verilog -sv rtl/rosetta_hw_primitives.sv; proc; opt -fast; check -assert; scc -expect 0; stat" > $(BUILD_DIR)/yosys_hw_stat.txt
+	@echo "[YOSYS_PASS] Synthesizable RTL verified across codex & v1.1 hardware primitives (check -assert, scc -expect 0)."
 
 python:
 	python3 -B -m unittest discover -s tests -p "test_*.py" -v
 
 hygiene: c11
-	python3 -B scripts/check_surface_and_zero_float.py --obj $(BUILD_DIR)/rosetta_omni_codex.o --obj $(BUILD_DIR)/sha256_ledger.o
+	python3 -B scripts/check_surface_and_zero_float.py --obj $(BUILD_DIR)/rosetta_omni_codex.o --obj $(BUILD_DIR)/sha256_ledger.o --obj $(BUILD_DIR)/rosetta_hw_primitives.o
 
 manifest:
 	python3 -B scripts/verify_manifest.py --write

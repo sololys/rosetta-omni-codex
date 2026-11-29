@@ -94,3 +94,14 @@ If `survivor_mask == 0`, no optimization occurs; the gate outputs `VERDICT_HOLD 
 ### III.5 Observation is Action (*Observasjon er handling*)
 
 There is no passive actuation-grade observation. Every committed transition consists of three indivisible steps: **Projection + Verification + Witness Commit** (`witness_ready == 1`). If the witness chain cannot commit (`witness_ready == 0`), energy is denied (`HOLD_OBSERVATION_NO_WITNESS_SINK`, `0 mV`).
+
+---
+
+## IV. Hardware Sluice Primitives (`v1.1` — Exact Reversibility, Copper Bus, & Spectral Gates)
+
+1. **Orthogonal Moreau Deadzone Fiber (`moreau_split_recover_3d`):** Splits raw disturbance $\varepsilon \in \mathbb{Z}^3$ into damped payload $\tilde{\varepsilon} = \operatorname{prox}_{C\lvert\cdot\rvert}(\varepsilon)$ and bounded residue $r = \varepsilon - \tilde{\varepsilon} = \operatorname{clamp}(\varepsilon, -C, +C) \in [-C, +C]^3$. Exact reconstruction $\varepsilon = \tilde{\varepsilon} + r$ and $x = (\Phi_C(x) + r) - \xi - u - (\tilde{\varepsilon} + r)$ holds across all $\mathbb{Z}^3$ with **zero extra sign bits**.
+2. **Palindromic 64-Bit Non-Linear Feistel Return Bus (`feistel64_return_sluice`):** Replaces compiler-foldable XOR masks with the 3-round palindromic involution $\mathcal{F}_K = \tau_{K_1} \circ \sigma \circ \tau_{K_2} \circ \sigma \circ \tau_{K_1}$, scrambling both 32-bit halves over the physical loopback wire and enforcing $\mathcal{F}_{K_{\text{rx}}}(w_{\text{rx}}) \oplus s = 0$.
+3. **Discrete Clock-Coordinate & Settling Guard (`clock_coordinate_guard`):** Enforces exact coordinate step $n_t = n_{t-1} + 1$ (`KILL` on jump/replay), horizon $n_t < n^*$ (`HOLD` on expiry), and signal-settling stiffness $\tau_R \ge \tau_{\text{hold}}$ (`TRAP` on premature trigger).
+4. **Non-Erasing Finite Boundary Ring (`finite_boundary_ring64`):** Fixed `64 x 256-bit` (`16,384-bit` / `2 KiB`) boundary bank using unified Hamming-distant verdicts (`0x00`, `0x3C`, `0x5A`, `0xA5`). Saturation latches monotone `KILL` (`0 mV`) without overwriting historical slots; Level 01 archival drain advances `rd_ptr` and `total_archived_ever` without zeroing forensic records.
+5. **Division-Free Spectral Sluices (`wht8_spectral_sluice` & `ntt8_sluice_65537`):** Exact 64-bit 8-point Walsh–Hadamard involution and 17-bit 8-point Number Theoretic Transform over Fermat prime $p = 65537 = 2^{16} + 1$ ($\omega = 16$, $8^{-1} \equiv 57345 \pmod{65537}$), verifying bit-exact roundtrip `XOR == 0` and exact dual-mode Parseval conservation ($\sum_{k=0}^7 X_k X_{(-k)\bmod 8} \equiv 8 \sum_{n=0}^7 x_n^2 \pmod{65537}$).
+6. **Canonical 64-Byte `BIG_ENDIAN` Wire Codec (`rosetta_wire_gate`):** Compiler-ABI-independent 64-byte wire framing chained under FIPS 180-4 SHA-256 with cross-multiplied rational integrity ($1000 \cdot n_{\text{int}} \ge 999 \cdot d_{\text{int}}$).
