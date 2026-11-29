@@ -105,3 +105,13 @@ There is no passive actuation-grade observation. Every committed transition cons
 4. **Non-Erasing Finite Boundary Ring (`finite_boundary_ring64`):** Fixed `64 x 256-bit` (`16,384-bit` / `2 KiB`) boundary bank using unified Hamming-distant verdicts (`0x00`, `0x3C`, `0x5A`, `0xA5`). Saturation latches monotone `KILL` (`0 mV`) without overwriting historical slots; Level 01 archival drain advances `rd_ptr` and `total_archived_ever` without zeroing forensic records.
 5. **Division-Free Spectral Sluices (`wht8_spectral_sluice` & `ntt8_sluice_65537`):** Exact 64-bit 8-point Walsh–Hadamard involution and 17-bit 8-point Number Theoretic Transform over Fermat prime $p = 65537 = 2^{16} + 1$ ($\omega = 16$, $8^{-1} \equiv 57345 \pmod{65537}$), verifying bit-exact roundtrip `XOR == 0` and exact dual-mode Parseval conservation ($\sum_{k=0}^7 X_k X_{(-k)\bmod 8} \equiv 8 \sum_{n=0}^7 x_n^2 \pmod{65537}$).
 6. **Canonical 64-Byte `BIG_ENDIAN` Wire Codec (`rosetta_wire_gate`):** Compiler-ABI-independent 64-byte wire framing chained under FIPS 180-4 SHA-256 with cross-multiplied rational integrity ($1000 \cdot n_{\text{int}} \ge 999 \cdot d_{\text{int}}$).
+
+---
+
+## V. Holistic 5-Tuple Cross-Involution & Galvanic Deadtime Sluice (`v1.2`, Document 78)
+
+Rather than checking scalar state coordinates in isolation, `doc78_tnd_sluice` lifts reversibility to the full 5-tuple $s_{\text{rev}} = (x, \theta, K, \sigma, m)$ across the counter-propagating product space $S = (s^+, s^-)$:
+
+1. **Cross-Involution $\mathcal{I}(a, b) = (F_-(b), F_+(a))$:** Forward operator $F_+$ and LIFO antiautomorphism $F_- = F_+^{-1}$ transform $(x, \theta, m)$ via multiplication-free 64-bit ARX rounds bound to the frozen rule kernel $K$ ($\Delta K \equiv 0$). Two strokes over a clean return bus satisfy $\mathcal{I}(\mathcal{I}(S_0)) = S_0$ bit-for-bit (`XOR == 0`), verified simultaneously by direct 64-bit word comparison and a 256-bit ARX-Sponge digest.
+2. **Ternary Chirality Fence & Galvanic Deadtime ($+U \to 0 \to \mathrm{HOLD} \to -U$):** Enforces $\sigma \in \{-1, 0, +1\}$ (fencing two's-complement `-2` / `2'sb10` poison) and antiparallel lane balance $\sigma^+ + \sigma^- = 0$. Direct polarity jumps ($+1 \leftrightarrow -1$) latch sticky `DOC78_GATE_KILL (0x00)`; lawful reversals arm `deadtime_rem = DEADTIME_CYCLES` on every active cycle and count down at $0.00\text{ V DC}$ (`DOC78_GATE_HOLD`, `0x5A`) before energizing the opposite rail.
+3. **Exit Quartet (`KILL`, `SAFE_STOP`, `HOLD`, `OPEN`) & `iCE40UP5K-SG48` Top:** Distinguishes hard invariant breaches (`0x00` sticky `KILL`) from dignified cycle-budget completion (`0x3C` `SAFE_STOP`), and wraps the core in `doc78_ice40_sg48_top` (`30` total pins $\le 39$ `SG48` user I/O limit) verified via `yosys synth_ice40`.

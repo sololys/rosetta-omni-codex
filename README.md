@@ -94,14 +94,14 @@ make manifest-check # Cryptographic SHA-256 verification against MANIFEST_SHA256
 
 | Path | Role |
 | :--- | :--- |
-| [`include/rosetta_omni_codex.h`](include/rosetta_omni_codex.h) · [`include/rosetta_hw_primitives.h`](include/rosetta_hw_primitives.h) | ISO C11 types, fault bitmasks, non-authority invariants, and `v1.1` hardware sluice interfaces. |
+| [`include/rosetta_omni_codex.h`](include/rosetta_omni_codex.h) · [`include/rosetta_hw_primitives.h`](include/rosetta_hw_primitives.h) · [`include/doc78_tnd_sluice.h`](include/doc78_tnd_sluice.h) | ISO C11 types, fault bitmasks, `v1.1` hardware sluice interfaces, and `v1.2` Document 78 5-tuple cross-involution & deadtime sluice. |
 | [`include/sha256_ledger.h`](include/sha256_ledger.h) · [`src/sha256_ledger.c`](src/sha256_ledger.c) | Zero-dependency FIPS 180-4 SHA-256 and POSIX `fsync()` witness hash chain. |
-| [`src/rosetta_omni_codex.c`](src/rosetta_omni_codex.c) · [`src/rosetta_hw_primitives.c`](src/rosetta_hw_primitives.c) | Zero-FPU C11 state machine, Moreau split/recovery, Feistel64 bus, clock guard, `64x256b` ring, `WHT8`/`NTT8_65537`, & `64B` wire gate. |
-| [`rtl/rosetta_membrane.sv`](rtl/rosetta_membrane.sv) · [`rtl/rosetta_hw_primitives.sv`](rtl/rosetta_hw_primitives.sv) | Synthesizable Rosetta membrane (`0` authority ports) and `v1.1` hardware primitives (`NTT8_65537`, `WHT8`, Feistel64, ring bank, clock guard). |
-| [`rtl/rosetta_omni_codex_top.sv`](rtl/rosetta_omni_codex_top.sv) · [`rtl/tb_rosetta_omni_codex.sv`](rtl/tb_rosetta_omni_codex.sv) | Top-level synthesizable OMNI + 5-Anti + E-TOR + Rosetta³ sluice & 26-vector testbench. |
-| [`engines/rosetta_omni_codex.py`](engines/rosetta_omni_codex.py) · [`engines/rosetta_hw_primitives.py`](engines/rosetta_hw_primitives.py) | Pure Python 3.10+ stdlib reference kernels and `SoftwareWitnessWAL`. |
-| [`docs/ROSETTA_OMNI_CODEX_SPEC_v1_0.md`](docs/ROSETTA_OMNI_CODEX_SPEC_v1_0.md) | Complete mathematical specification of Rosetta, the 5 Anti-Laws, 9-tuple OMNI, and `v1.1` hardware primitives. |
-| [`tests/test_c11_rtl_python_parity.py`](tests/test_c11_rtl_python_parity.py) · [`tests/test_hw_primitives_parity.py`](tests/test_hw_primitives_parity.py) | Three-way `XOR == 0` parity suites across C11, SystemVerilog RTL, and Python. |
+| [`src/rosetta_omni_codex.c`](src/rosetta_omni_codex.c) · [`src/rosetta_hw_primitives.c`](src/rosetta_hw_primitives.c) · [`src/doc78_tnd_sluice.c`](src/doc78_tnd_sluice.c) | Zero-FPU C11 state machines, Moreau split, Feistel64, `WHT8`/`NTT8_65537`, `64B` wire gate, and Document 78 product-space sluice. |
+| [`rtl/rosetta_membrane.sv`](rtl/rosetta_membrane.sv) · [`rtl/rosetta_hw_primitives.sv`](rtl/rosetta_hw_primitives.sv) · [`rtl/doc78_tnd_sluice.sv`](rtl/doc78_tnd_sluice.sv) | Synthesizable Rosetta membrane, `v1.1` hardware primitives, and `v1.2` Document 78 sluice + 30-pin `iCE40UP5K-SG48` top (`synth_ice40`). |
+| [`rtl/rosetta_omni_codex_top.sv`](rtl/rosetta_omni_codex_top.sv) · [`rtl/tb_rosetta_omni_codex.sv`](rtl/tb_rosetta_omni_codex.sv) · [`rtl/tb_doc78_sluice.sv`](rtl/tb_doc78_sluice.sv) | Top-level OMNI sluice, 26-vector codex testbench, and 24-step cyclic voltammetry & fault testbench. |
+| [`engines/rosetta_omni_codex.py`](engines/rosetta_omni_codex.py) · [`engines/rosetta_hw_primitives.py`](engines/rosetta_hw_primitives.py) · [`engines/doc78_tnd_sluice.py`](engines/doc78_tnd_sluice.py) | Pure Python 3.10+ stdlib reference kernels and `SoftwareWitnessWAL`. |
+| [`docs/ROSETTA_OMNI_CODEX_SPEC_v1_0.md`](docs/ROSETTA_OMNI_CODEX_SPEC_v1_0.md) | Complete mathematical specification of Rosetta, the 5 Anti-Laws, 9-tuple OMNI, `v1.1` primitives, and `v1.2` Document 78 sluice. |
+| [`tests/test_c11_rtl_python_parity.py`](tests/test_c11_rtl_python_parity.py) · [`tests/test_hw_primitives_parity.py`](tests/test_hw_primitives_parity.py) · [`tests/test_doc78_sluice_parity.py`](tests/test_doc78_sluice_parity.py) | Three-way `XOR == 0` parity suites across C11, SystemVerilog RTL, and Python. |
 | [`scripts/pr_fase_speil_gate.py`](scripts/pr_fase_speil_gate.py) | Fail-closed `FASE-SPEIL` pull-request candidate triage gate (`KILL > TRAP > HOLD > OPEN`). |
 | [`CLAIM_BOUNDARY.md`](CLAIM_BOUNDARY.md) · [`MANIFEST_SHA256.json`](MANIFEST_SHA256.json) | Epistemic boundary contract and cryptographic SHA-256 tree seal. |
 

@@ -82,6 +82,7 @@ def check_fp_tokens_and_ast(files: List[Path]) -> List[str]:
             "tests/test_rosetta_omni_python.py",
             "tests/test_c11_rtl_python_parity.py",
             "tests/test_hw_primitives_parity.py",
+            "tests/test_doc78_sluice_parity.py",
         }:
             for m in FP_TOKEN_RE.finditer(text):
                 line_no = text.count("\n", 0, m.start()) + 1
