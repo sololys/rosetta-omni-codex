@@ -1,0 +1,96 @@
+# Rosetta-OMNI-Codex — Formal Specification v1.0 (`L1` / `L1.5`)
+
+* **Canonical Owner:** [`@sololys/rosetta-omni-codex`](https://github.com/sololys/rosetta-omni-codex)
+* **Upstream Rule Room (`3 · Rule`):** [`@sololys/epistemic-architectures`](https://github.com/sololys/epistemic-architectures)
+* **Upstream Gate Room (`4 · Gate`):** [`@sololys/ky-rox-public-demonstrators`](https://github.com/sololys/ky-rox-public-demonstrators)
+* **Claim Boundary:** `L1` / `L1.5` deterministic software and synthesizable RTL (`INSPIRED_BY != IMPLEMENTS != PROVES`)
+
+---
+
+## I. Rosetta — The Five-Plane Isometric Membrane (*Den isometriske membranen*)
+
+Rosetta is not a permissive translator that paraphrases meaning across layers. It is a rigid isometric membrane spanning five planes of the system:
+
+$$\text{Symbol} \;\longleftrightarrow\; \text{Control} \;\longleftrightarrow\; \text{Silicon} \;\longleftrightarrow\; \text{Witness} \;\longleftrightarrow\; \text{Governance / UI}$$
+
+### I.1 Cross-Plane Bit-Exact Isometry
+
+Let $(d_{\text{sym}}, d_{\text{ctrl}}, d_{\text{sil}}, d_{\text{wit}}, d_{\text{ui}}) \in \{0, 1\}^{64}$ denote the canonical 64-bit digests of an active state transition across the five planes. Rosetta evaluates:
+
+$$\Delta_{\text{5plane}} = (d_{\text{sym}} \oplus d_{\text{ctrl}}) \;\lor\; (d_{\text{ctrl}} \oplus d_{\text{sil}}) \;\lor\; (d_{\text{sil}} \oplus d_{\text{wit}}) \;\lor\; (d_{\text{wit}} \oplus d_{\text{ui}})$$
+
+If $\Delta_{\text{5plane}} \neq 0$ or $d_{\text{ctrl}} = 0$, the system collapses immediately to sticky `VERDICT_KILL (0x00)` at `0 mV` (`FAULT_ROSETTA_5PLANE_DIVERGENCE`).
+
+### I.2 The Canonical Five-Step Rosetta Ladder (*Den kanoniske Rosetta-stigen*)
+
+Every candidate must climb the five-step type ladder one rung at a time without shortcuts:
+
+$$\bigcirc \;\longrightarrow\; \Diamond \;\longrightarrow\; \Box \;\longrightarrow\; \triangle \;\longrightarrow\; \bullet \quad \Longleftrightarrow \quad \mathrm{RAW}\;(0) \;\to\; \mathrm{ESTIMATE}\;(1) \;\to\; \mathrm{STRUCT}\;(2) \;\to\; \mathrm{VIABILITY}\;(3) \;\to\; \mathrm{COMMITTED}\;(4)$$
+
+### I.3 Rosetta² and Rosetta³ (Time and Silicon Anchoring)
+
+* **Rosetta² (*Metrisk smerte og tidsforankring*):** Anchors isometric identity to discrete monotonic clock cycles ($c_{n} > c_{n-1}$ in $\mathbb{N}_0$) and measures model-to-reality discrepancy in exact integer femto-units ($1\text{ unit} = 10^{-15}$). Any discrepancy exceeding $10^{-12}$ ($\varepsilon_{\text{femto}} > 1000$) triggers `FAULT_ROSETTA2_METRIC_PAIN` $\implies$ `KILL`.
+* **Rosetta³ (*Trans-portal invarians*):** Verifies post-portal closure across control, hardware (`HPIS`), and witness. An `OPEN` verdict requires `hpis_ack == 1` and $d_{\text{ctrl}} = w_{\text{HPIS}} = w_{\text{witness}}$; conversely, any hardware assertion (`hpis_ack == 1`) during `HOLD`, `TRAP`, or `KILL` triggers `FAULT_ROSETTA3_TRANSPORTAL_BREACH` $\implies$ `KILL`.
+
+### I.4 Law of the Cut (*Snittflatens lov — Hva Rosetta ikke er*)
+
+Each layer exercises its independent force, and no layer may borrow another's authority:
+
+* `ROSETTA_PHYSICAL_AUTHORITY = 0` (`NONE`)
+* `ROSETTA_COMMIT_AUTHORITY = 0` (`NONE`)
+
+In hardware (`rtl/rosetta_membrane.sv`), C11 (`rosetta_membrane_evaluate`), and Python, Rosetta possesses **zero voltage output ports** and **cannot emit `STAGE_COMMITTED (4)`**. Asking Rosetta directly to commit at `STAGE_VIABILITY (3)` returns `HOLD_ROSETTA_NO_COMMIT_AUTHORITY` at `0 mV`, handing a pure, unforged digest to E-TOR / OMNI.
+
+---
+
+## II. The Five Constitutional Anti-Laws (*De fem konstitusjonelle Anti-skrankene*)
+
+| Anti-Law | Failure Mode (*Norsk anker*) | Exact Integer Guard | Fault Bit & Consequence |
+| :--- | :--- | :--- | :--- |
+| **1. Anti-Rosetta & Anti-Revariance** | Semantic hollowing ($\mathrm{Name}_{L1} = \mathrm{Name}_{L2} \land \mathrm{Obj}_{L1} \neq \mathrm{Obj}_{L2}$) and UX Dark Patterns (`D2` disguised as `D1`). | $(\mathrm{id}_{L1} \neq \mathrm{id}_{L2}) \lor (d_{L1} \neq d_{L2})$ or $(\mathrm{domain} \le D_1 \land (\Delta S_{\text{irr}} > 0 \lor \mathrm{obligation} = 1))$ | `FAULT_ANTI_ROSETTA_DRIFT` (`1 << 4`), `FAULT_ANTI_REVARIANCE_DARK_PAT` (`1 << 6`) $\implies$ `KILL` |
+| **2. Anti-Reversibility** | Claiming software `Undo` / `Ctrl+Z` after crossing into irreversible physical reality (`D2`). | $\mathrm{Dom}(\mathrm{Undo}) \cap D_2 = \varnothing$. Lawful forward compensation requires $\Delta S_{\text{comp}} > 0 \implies \Delta S_{\text{tot}} = \Delta S_1 + \Delta S_{\text{comp}} > \Delta S_1$. | `FAULT_ANTI_REVERSIBLE_VIOLATION` (`1 << 7`) $\implies$ sticky `KILL` |
+| **3. Anti-Engine** | Candidate collapse: writing raw impulse or unverified proposal ($\Phi$) straight to `COMMIT`. | Stage transitions must satisfy $s_{t+1} = s_t + 1$ for $s_{t+1} \in \{1,2,3\}$ and $3 \to 4$ exclusively inside `OP_ETOR_COMMIT`. | `FAULT_ANTI_ENGINE_STAGE_SKIP` (`1 << 8`) $\implies$ `KILL` |
+| **4. Anti-E-TOR** | Authorization collapse: energizing `5000 mV` under excess risk/uncertainty or without explicit human responsibility. | $r > r_{\max} \lor u > u_{\max}$ or $(\mathrm{enable} = 1 \land W_{\text{L01}} = 0)$. Unforced missing $W_{\text{L01}}$ stays safely in `HOLD` (`0 mV`). | `FAULT_ANTI_ETOR_AUTH_COLLAPSE` (`1 << 9`) $\implies$ `KILL` |
+| **5. Anti-Narcissus ($\Pi_{\text{Care}}$)** | Sycophantic mirror collapse ($\Delta_s < 0.15$) or machine claiming sovereign truth over human intent. | For $\mathbf{s}, \mathbf{m} \in \mathbb{Z}^3 \setminus \{\mathbf{0}\}$ with $\mathbf{s}\cdot\mathbf{m} > 0$: $400(\mathbf{s}\cdot\mathbf{m})^2 > 289\lVert\mathbf{s}\rVert_2^2\lVert\mathbf{m}\rVert_2^2 \iff 1 - \cos\theta < \frac{3}{20}$, or `sovereignty == 1`. | `FAULT_ANTI_NARCISSUS_COLLAPSE` (`1 << 10`), `FAULT_ANTI_NARCISSUS_SOVEREIGNTY` (`1 << 11`) $\implies$ `KILL` |
+
+---
+
+## III. OMNI (`Rosetta-OMNI-Codex`) — Selection Through Elimination
+
+Reality is not simulated or optimized into existence; it is what survives structural elimination (`Data -> Viten -> Gate -> Energi`):
+
+$$\mathfrak{OMNI} = (B,\; \tau_B,\; \mathcal{O},\; f,\; \Pi_K,\; G,\; \xi,\; C,\; \Omega)$$
+
+### III.1 The Relational Care-Field ($C$ / *Omsorgsfeltet*)
+
+Pure mathematical selection without damping shatters against microscopic background noise at boundary transitions. For integer Care-field radius $0 \le C \le B$, each disturbance axis $\varepsilon_i \in \mathbb{Z}$ passes through the exact Moreau proximal deadzone before coupling to discrete human intent $\xi \in \mathbb{Z}^3$:
+
+$$\tilde{\varepsilon}_i = \operatorname{prox}_{C\lvert \cdot \rvert}(\varepsilon_i) = \begin{cases} \varepsilon_i - C & \text{if } \varepsilon_i > C \\ \varepsilon_i + C & \text{if } \varepsilon_i < -C \\ 0 & \text{if } \lvert \varepsilon_i \rvert \le C \end{cases}$$
+
+Micro-jitter ($\lvert \varepsilon_i \rvert \le C$) is absorbed without brittleness, while macroscopic excursions ($\lvert \varepsilon_i \rvert > C$) propagate faithfully into the elimination gate.
+
+### III.2 Pillar 1 — Fixed-Point Elimination Law ($y = \Pi_K(\Phi_C(x, u))$)
+
+For candidate control $u^{(k)} \in \mathbb{Z}^3$, let $\Phi_C(x, u^{(k)}) = x + \xi + u^{(k)} + \tilde{\varepsilon}$ and let $\Pi_K : \mathbb{Z}^3 \to [-B, +B]^3$ be exact box projection. Unlike clamping controllers that silently truncate illegal proposals and still energize the actuator, OMNI eliminates every candidate with non-zero projection residual:
+
+$$\Pi_K\bigl(\Phi_C(x, u^{(k)})\bigr) \neq \Phi_C(x, u^{(k)}) \implies u^{(k)} \mapsto \perp$$
+
+### III.3 Pillar 2 — The Trinity Loop ($\mathrm{REALITY} = \mathrm{TRUTH} \cap \mathrm{SAFETY} \cap \mathrm{TIME}$)
+
+A candidate $u^{(k)}$ enters the survivor mask (`survivor_mask[k] = 1`) if and only if all three orthogonal predicates hold simultaneously:
+
+1. **Truth (Involution $F(F(s)) = s$):** Forward simulator output matches $\hat{y}^{(k)} = \Phi_C(x, u^{(k)})$ with zero remainder and reverse phase-space transport $\hat{y}^{(k)} - (\Phi_C(x, u^{(k)}) - x) = x$ recovers $x$ identically.
+2. **Safety (Domain $y \in \Omega$):** Exact fixed-point survival $\Pi_K(y) = y$ and $L_1$ barrier bound $\lVert y \rVert_1 \le E_{\max}$.
+3. **Time (Horizon $c_n < c^*$):** Evaluation completes strictly prior to the discrete Point-of-No-Return `cycle_now < cycle_horizon`.
+
+### III.4 Pillar 3 — Inverted Control Theory (*Legitimitet før optimering*)
+
+OMNI forbids penalty-based cost minimization ($\min_u J(u) + \lambda \cdot \text{violation}$). Legitimacy is an admission ticket to optimization:
+
+$$u^* = \arg\min_{k \,:\, \text{survivor\_mask}[k] = 1} \lVert u^{(k)} \rVert_1$$
+
+If `survivor_mask == 0`, no optimization occurs; the gate outputs `VERDICT_HOLD (0x5A)` at `0 mV` (or `VERDICT_KILL (0x00)` if `requested_enable == 1` attempted forced actuation).
+
+### III.5 Observation is Action (*Observasjon er handling*)
+
+There is no passive actuation-grade observation. Every committed transition consists of three indivisible steps: **Projection + Verification + Witness Commit** (`witness_ready == 1`). If the witness chain cannot commit (`witness_ready == 0`), energy is denied (`HOLD_OBSERVATION_NO_WITNESS_SINK`, `0 mV`).

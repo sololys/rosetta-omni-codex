@@ -1,0 +1,31 @@
+name: FASE-SPEIL PR Candidate Gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pr-triage:
+    name: Fail-Closed PR Candidate Gate (KILL > TRAP > HOLD > OPEN)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run FASE-SPEIL PR Gate unit tests
+        run: python3 -m unittest tests/test_pr_fase_speil_gate.py -v
+
+      - name: Evaluate incoming PR StateCandidate
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/pr_fase_speil_gate.py --event-path "$GITHUB_EVENT_PATH"

@@ -1,0 +1,32 @@
+{
+  "schema": "ROSETTA_OMNI_CODEX_MANIFEST_V1",
+  "claim_boundary": "L1_DETERMINISTIC_SOFTWARE_AND_RTL_ONLY",
+  "file_count": 24,
+  "tree_sha256": "cfb30168e07807dfb298a32db5f0a07fdfb731d628151f4db1187297766b377d",
+  "files": {
+    ".github/workflows/fase_speil_pr_gate.yml": "32ec622e13dc4b8c557b23c372acad9103821b076a2863211d863447a1e83a05",
+    ".github/workflows/verify.yml": "1ddd3279d32c77cbd8558a5c8bc16840801a574d94a344301c3d1b6c6f0869a6",
+    ".gitignore": "971d3cf847f44a49873c892bd70c7f90f64f987b5335ad7e14d27f1bdd9061db",
+    "CLAIM_BOUNDARY.md": "e07ae21b8437a6944e2c3341721dcd1155e577ad12389f567f20ef6db196f669",
+    "LICENSE": "08bf952be7ff2bb96e0e5c13aa8b394451803cf664f851c00d139a0bdfd03e38",
+    "Makefile": "8e67a63ab9ac344e7fafa9287e191fc771269a0fc88f69e664335d09dd941517",
+    "README.md": "8f630339eadf162e3454d9f720300373c24354d76049252f1c873d5e09a9b14a",
+    "docs/ROSETTA_OMNI_CODEX_SPEC_v1_0.md": "73ad80c7eecc501a213660c2ab5b164bdbff913387c030a9ba44ffaafc5214f5",
+    "engines/rosetta_omni_codex.py": "d9d1de7a6811b489dba7da031a10d5a34796ae77e1c349a9c1f1a49354aa1e9f",
+    "include/rosetta_omni_codex.h": "80e37805b542c41ac62cc29ef63e98cfba9bf0d539553c83174d2c1a422235fd",
+    "include/sha256_ledger.h": "469496e84fcf3c76cbdba927e3efd8ad834491428589f651b1d909fa5762e185",
+    "rtl/rosetta_membrane.sv": "9d5c075976fe24d7e8e4d3c27cce312c286be00e704b4e6a7114efc6043adfb5",
+    "rtl/rosetta_omni_codex_top.sv": "868be509aa2a1e6c95907ae193b40493dcbcb9b65bbbe07ef51312ece6b9e53b",
+    "rtl/tb_rosetta_omni_codex.sv": "a53eadfa098ea3a432c3a68ae6d2da7564c5e37a4bd627a46d34bb2bf410bd81",
+    "scripts/check_surface_and_zero_float.py": "6e2bc26224ecc04e8eb4895620833ef470f65428d624ff9393ac6441706f51ec",
+    "scripts/pr_fase_speil_gate.py": "a150bcdd7592584e0f38fc71886c75ce970f7faba6c5ad7b90018b525bc423b2",
+    "scripts/verify_manifest.py": "91aef6620534f09256d8c895e385946cca670f761bc428d465e1ed8a0373304e",
+    "src/rosetta_omni_cli.c": "ad9f4d1397bbb4e1b0e5b206cf958ac9e043832bf321d37b34e64ff6b77181cf",
+    "src/rosetta_omni_codex.c": "a2aa8e7359aa53304fe25d2335483f46c4ece72b91167ef9c4ce26cde698ae62",
+    "src/sha256_ledger.c": "b05118c26394c738a392381bc9f1e798c7d744f5496af90e163b6fe3cfd70f3b",
+    "tests/test_c11_rtl_python_parity.py": "0efc7aff5b9249456e189e48b51ef6210b1d8ae4997b184467b231e314f9a698",
+    "tests/test_pr_fase_speil_gate.py": "a0a0ee51b56f89d64547c9758b81ff1dc7b58c501fd1739b6abf5ade0b737c02",
+    "tests/test_rosetta_omni_c11.c": "d237bf7f7123e80aef0a07fb79a5206cdc28431b13c9975631c5f51998bc6b69",
+    "tests/test_rosetta_omni_python.py": "cacb136182f5952741cba8728c8d9c9e0669f931e2f67085b7795b22dddb924f"
+  }
+}
