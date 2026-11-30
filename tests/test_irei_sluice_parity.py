@@ -55,7 +55,7 @@ class TestIreiSluiceParity(unittest.TestCase):
             self.assertEqual(inv, ((s_a << 16) | s_b))
 
     def test_25_step_elementary_sluice_c11_rtl_python_xor_zero(self) -> None:
-        vecs = [IreiStepIn(tick_in=i + 1) for i in range(25)]
+        vecs = [IreiStepIn(tick_in=i + 1) for i in range(27)]
         vecs[1] = replace(vecs[1], paid_heat_krj=5708, w_ext_id=0x1001)
         vecs[2] = replace(vecs[2], cand_ifm_mask=0x0007)
         vecs[3] = replace(vecs[3], cand_ifm_mask=0x0007, w_ext_id=0x0000)
@@ -82,6 +82,8 @@ class TestIreiSluiceParity(unittest.TestCase):
         vecs[22] = replace(vecs[22], tick_in=65535, m_ab=0x5555)
         vecs[23] = replace(vecs[23], tick_in=65535)
         vecs[24] = replace(vecs[24], tick_in=1, l01_reset_stb=1, l01_token=IREI_L01_TOKEN_MAGIC)
+        vecs[25] = replace(vecs[25], tick_in=50, req_raw_export=1)
+        vecs[26] = replace(vecs[26], tick_in=12, l01_reset_stb=1, l01_token=IREI_L01_TOKEN_MAGIC)
 
         sl = IreiSluice()
         py_lines: List[str] = []
@@ -92,7 +94,7 @@ class TestIreiSluiceParity(unittest.TestCase):
                 f"p={out.rfm_p} fuse=0x{out.ifm_fuse:04x} kill={out.kill_latched} "
                 f"trap={out.trap_latched} cnt={out.commit_count} wal=0x{out.wal_tag:08x}"
             )
-        self.assertEqual(len(py_lines), 25)
+        self.assertEqual(len(py_lines), 27)
         sl.logic_reset()
         self.assertEqual(sl.ifm_fuse_q, 0x0007)
         self.assertEqual(sl.commit_count, 2)

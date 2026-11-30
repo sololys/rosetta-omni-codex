@@ -51,8 +51,8 @@ int main(void) {
         return 1;
     }
 
-    irei_step_in_t vecs[25];
-    for (unsigned i = 0u; i < 25u; ++i) {
+    irei_step_in_t vecs[27];
+    for (unsigned i = 0u; i < 27u; ++i) {
         vecs[i] = make_nominal((uint16_t)(i + 1u));
     }
 
@@ -93,11 +93,16 @@ int main(void) {
     vecs[24].tick_in             = 1u;
     vecs[24].l01_reset_stb       = 1u;
     vecs[24].l01_token           = IREI_L01_TOKEN_MAGIC;
+    vecs[25].tick_in             = 50u;
+    vecs[25].req_raw_export      = 1u;
+    vecs[26].tick_in             = 12u;
+    vecs[26].l01_reset_stb       = 1u;
+    vecs[26].l01_token           = IREI_L01_TOKEN_MAGIC;
 
     irei_sluice_state_t st;
     irei_sluice_init(&st);
 
-    for (unsigned i = 0u; i < 25u; ++i) {
+    for (unsigned i = 0u; i < 27u; ++i) {
         irei_step_out_t out;
         irei_sluice_step(&st, &vecs[i], &out);
         printf(

@@ -152,12 +152,16 @@ class IreiSluice:
             else 0
         )
         non_tick_kill = bad_rc102 | bad_raw | bad_ros | bad_ifm | bad_p1_k
+        tick_u16 = inp.tick_in & 0xFFFF
+        l01_tick_ok = (
+            1 if (tick_u16 > self.last_tick or (self.last_tick == 0xFFFF and tick_u16 == 1)) else 0
+        )
         l01_reepoch = (
             1
             if (
                 l01_ok == 1
                 and non_tick_kill == 0
-                and (inp.tick_in & 0xFFFF) > 0
+                and l01_tick_ok == 1
                 and (
                     self.kill_latched != 0
                     or self.trap_latched != 0
