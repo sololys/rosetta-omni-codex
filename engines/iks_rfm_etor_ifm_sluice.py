@@ -63,9 +63,8 @@ def irei_iks_feistel_inv(packed_t: int, m_ab: int, m_ba: int) -> int:
 def irei_landauer_krj(n_bits: int) -> int:
     b = n_bits & 0xFFFF
     return (
-        ((b << 11) + (b << 9) + (b << 8) + (b << 5) + (b << 2) + (b << 1))
-        & 0xFFFF
-    )
+        (b << 11) + (b << 9) + (b << 8) + (b << 5) + (b << 2) + (b << 1)
+    ) & 0xFFFFFFFF
 
 
 @dataclass(frozen=True)
@@ -110,6 +109,8 @@ class IreiSluice:
         self.last_tick = 0
         self.rfm_a = 0
         self.rfm_b = 0
+        self.m_ab_q = 0
+        self.m_ba_q = 0
         self.rfm_p = 0
         self.rosetta_tag_q = 0
         self.cand_ifm_q = 0
@@ -119,11 +120,17 @@ class IreiSluice:
         self.commit_count = 0
         self.wal_tag = IREI_WAL_GENESIS_TAG
 
-    def step(self, inp: IreiStepIn) -> IreiStepOut:
-        bad_tick = 1 if inp.tick_in <= self.last_tick else 0
-        if not bad_tick:
-            self.last_tick = inp.tick_in & 0xFFFF
+    def logic_reset(self) -> None:
+        self.rfm_a = 0
+        self.rfm_b = 0
+        self.m_ab_q = 0
+        self.m_ba_q = 0
+        self.rfm_p = 0
+        self.rosetta_tag_q = 0
+        self.cand_ifm_q = 0
 
+    def step(self, inp: IreiStepIn) -> IreiStepOut:
+        l01_ok = 1 if (inp.l01_reset_stb != 0 and inp.l01_token == IREI_L01_TOKEN_MAGIC) else 0
         bad_rc102 = 1 if inp.claim_d2_reversible != 0 else 0
         bad_raw = 1 if inp.req_raw_export != 0 else 0
         bad_ros = (
@@ -144,64 +151,91 @@ class IreiSluice:
             )
             else 0
         )
-        hard_kill = bad_tick | bad_rc102 | bad_raw | bad_ros | bad_ifm | bad_p1_k
+        non_tick_kill = bad_rc102 | bad_raw | bad_ros | bad_ifm | bad_p1_k
+        l01_reepoch = (
+            1
+            if (
+                l01_ok == 1
+                and non_tick_kill == 0
+                and (inp.tick_in & 0xFFFF) > 0
+                and (
+                    self.kill_latched != 0
+                    or self.trap_latched != 0
+                    or self.last_tick == 0xFFFF
+                )
+            )
+            else 0
+        )
+
+        bad_tick = 1 if (l01_reepoch == 0 and (inp.tick_in & 0xFFFF) <= self.last_tick) else 0
+        hard_kill = non_tick_kill | bad_tick
 
         out_state = IREI_GATE_HOLD
         actuate = 0
 
-        if hard_kill != 0:
-            self.kill_latched = 1
+        if l01_reepoch == 1:
+            self.last_tick = inp.tick_in & 0xFFFF
+            self.kill_latched = 0
+            self.trap_latched = 0
             self.rfm_p = 0
-            out_state = IREI_GATE_KILL
-        elif self.kill_latched != 0:
-            if inp.l01_reset_stb != 0 and inp.l01_token == IREI_L01_TOKEN_MAGIC:
-                self.kill_latched = 0
-                self.trap_latched = 0
-                self.rfm_p = 0
-                out_state = IREI_GATE_HOLD
-            else:
-                out_state = IREI_GATE_KILL
-        elif self.trap_latched != 0:
-            if inp.l01_reset_stb != 0 and inp.l01_token == IREI_L01_TOKEN_MAGIC:
-                self.trap_latched = 0
-                self.rfm_p = 0
-                out_state = IREI_GATE_HOLD
-            else:
-                out_state = IREI_GATE_TRAP
-        elif self.rfm_p == 0:
-            self.rfm_a = (((inp.s_a & 0xFFFF) << 16) | (inp.s_b & 0xFFFF)) & 0xFFFFFFFF
-            self.rfm_b = irei_iks_feistel_fwd(inp.s_a, inp.s_b, inp.m_ab, inp.m_ba)
-            self.rosetta_tag_q = inp.tag_sym & 0xFFFF
-            self.cand_ifm_q = inp.cand_ifm_mask & 0xFFFF
-            self.rfm_p = 1
             out_state = IREI_GATE_HOLD
         else:
-            rx_b = (self.rfm_b ^ inp.rfm_fault_xor) & 0xFFFFFFFF
-            rec = irei_iks_feistel_inv(rx_b, inp.m_ab, inp.m_ba)
-            self.rfm_p = 0
+            if bad_tick == 0:
+                self.last_tick = inp.tick_in & 0xFFFF
 
-            if rec != self.rfm_a:
-                self.trap_latched = 1
+            if hard_kill != 0:
+                self.kill_latched = 1
+                self.rfm_p = 0
+                out_state = IREI_GATE_KILL
+            elif self.kill_latched != 0:
+                out_state = IREI_GATE_KILL
+            elif self.trap_latched != 0:
                 out_state = IREI_GATE_TRAP
-            elif inp.latency_ticks > IREI_LAT_ACTIVE_MAX or inp.pi_risk >= inp.tau_limit:
-                self.trap_latched = 1
-                out_state = IREI_GATE_TRAP
+            elif self.rfm_p == 0:
+                self.rfm_a = (((inp.s_a & 0xFFFF) << 16) | (inp.s_b & 0xFFFF)) & 0xFFFFFFFF
+                self.rfm_b = irei_iks_feistel_fwd(inp.s_a, inp.s_b, inp.m_ab, inp.m_ba)
+                self.m_ab_q = inp.m_ab & 0xFFFF
+                self.m_ba_q = inp.m_ba & 0xFFFF
+                self.rosetta_tag_q = inp.tag_sym & 0xFFFF
+                self.cand_ifm_q = inp.cand_ifm_mask & 0xFFFF
+                self.rfm_p = 1
+                out_state = IREI_GATE_HOLD
             else:
-                delta_ifm = (self.cand_ifm_q & (~self.ifm_fuse_q & 0xFFFF)) & 0xFFFF
-                delta_pop = delta_ifm.bit_count()
-                req_heat = irei_landauer_krj(delta_pop)
+                mask_tamper = (
+                    1
+                    if ((inp.m_ab & 0xFFFF) != self.m_ab_q or (inp.m_ba & 0xFFFF) != self.m_ba_q)
+                    else 0
+                )
+                rx_b = (self.rfm_b ^ inp.rfm_fault_xor) & 0xFFFFFFFF
+                rec = irei_iks_feistel_inv(rx_b, self.m_ab_q, self.m_ba_q)
+                self.rfm_p = 0
 
-                if inp.w_ext_id == 0 or inp.paid_heat_krj < req_heat:
-                    out_state = IREI_GATE_HOLD
+                if mask_tamper != 0 or rec != self.rfm_a:
+                    self.trap_latched = 1
+                    out_state = IREI_GATE_TRAP
+                elif inp.latency_ticks > IREI_LAT_ACTIVE_MAX or inp.pi_risk >= inp.tau_limit:
+                    self.trap_latched = 1
+                    out_state = IREI_GATE_TRAP
                 else:
-                    fuse_next = (self.ifm_fuse_q | delta_ifm) & 0xFFFF
-                    tag_pack = ((self.rosetta_tag_q << 16) | fuse_next) & 0xFFFFFFFF
-                    mix_in = (self.wal_tag ^ self.rfm_a ^ tag_pack) & 0xFFFFFFFF
-                    self.ifm_fuse_q = fuse_next
-                    self.commit_count = (self.commit_count + 1) & 0xFFFF
-                    self.wal_tag = (rotl32_7(mix_in) + (inp.w_ext_id & 0xFFFF)) & 0xFFFFFFFF
-                    out_state = IREI_GATE_OPEN
-                    actuate = 1
+                    delta_ifm = (self.cand_ifm_q & (~self.ifm_fuse_q & 0xFFFF)) & 0xFFFF
+                    delta_pop = delta_ifm.bit_count()
+                    req_heat = irei_landauer_krj(delta_pop)
+
+                    if (
+                        inp.w_ext_id == 0
+                        or (inp.paid_heat_krj & 0xFFFF) < req_heat
+                        or self.commit_count == 0xFFFF
+                    ):
+                        out_state = IREI_GATE_HOLD
+                    else:
+                        fuse_next = (self.ifm_fuse_q | delta_ifm) & 0xFFFF
+                        tag_pack = ((self.rosetta_tag_q << 16) | fuse_next) & 0xFFFFFFFF
+                        mix_in = (self.wal_tag ^ self.rfm_a ^ tag_pack) & 0xFFFFFFFF
+                        self.ifm_fuse_q = fuse_next
+                        self.commit_count = self.commit_count + 1
+                        self.wal_tag = (rotl32_7(mix_in) + (inp.w_ext_id & 0xFFFF)) & 0xFFFFFFFF
+                        out_state = IREI_GATE_OPEN
+                        actuate = 1
 
         return IreiStepOut(
             gate_state=out_state,

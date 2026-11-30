@@ -60,21 +60,17 @@ uint32_t irei_iks_feistel_inv(
     return ((uint32_t)u_a << 16) | (uint32_t)u_b;
 }
 
-uint16_t irei_landauer_krj(uint16_t n_bits) {
-    return (uint16_t)(
-        (uint16_t)(n_bits << 11) +
-        (uint16_t)(n_bits << 9)  +
-        (uint16_t)(n_bits << 8)  +
-        (uint16_t)(n_bits << 5)  +
-        (uint16_t)(n_bits << 2)  +
-        (uint16_t)(n_bits << 1)
-    );
+uint32_t irei_landauer_krj(uint16_t n_bits) {
+    uint32_t b = (uint32_t)n_bits;
+    return (b << 11) + (b << 9) + (b << 8) + (b << 5) + (b << 2) + (b << 1);
 }
 
 void irei_sluice_init(irei_sluice_state_t *st) {
     st->last_tick     = 0u;
     st->rfm_a         = 0u;
     st->rfm_b         = 0u;
+    st->m_ab_q        = 0u;
+    st->m_ba_q        = 0u;
     st->rfm_p         = 0u;
     st->rosetta_tag_q = 0u;
     st->cand_ifm_q    = 0u;
@@ -85,14 +81,22 @@ void irei_sluice_init(irei_sluice_state_t *st) {
     st->wal_tag       = IREI_WAL_GENESIS_TAG;
 }
 
+void irei_sluice_logic_reset(irei_sluice_state_t *st) {
+    st->rfm_a         = 0u;
+    st->rfm_b         = 0u;
+    st->m_ab_q        = 0u;
+    st->m_ba_q        = 0u;
+    st->rfm_p         = 0u;
+    st->rosetta_tag_q = 0u;
+    st->cand_ifm_q    = 0u;
+}
+
 void irei_sluice_step(
     irei_sluice_state_t *st,
     const irei_step_in_t *in,
     irei_step_out_t *out
 ) {
-    uint8_t bad_tick  = (in->tick_in <= st->last_tick) ? 1u : 0u;
-    uint16_t next_tick = bad_tick ? st->last_tick : in->tick_in;
-
+    uint8_t l01_ok    = ((in->l01_reset_stb != 0u) && (in->l01_token == IREI_L01_TOKEN_MAGIC)) ? 1u : 0u;
     uint8_t bad_rc102 = (in->claim_d2_reversible != 0u) ? 1u : 0u;
     uint8_t bad_raw   = (in->req_raw_export != 0u) ? 1u : 0u;
     uint8_t bad_ros   = ((in->tag_sym != in->tag_ctl) ||
@@ -102,68 +106,73 @@ void irei_sluice_step(
     uint8_t bad_p1_k  = ((st->rfm_p == 1u) &&
                          ((in->g_barrier >= 0) || (in->latency_ticks > IREI_LAT_LOCKED_MAX))) ? 1u : 0u;
 
-    uint8_t hard_kill = (uint8_t)(bad_tick | bad_rc102 | bad_raw | bad_ros | bad_ifm | bad_p1_k);
+    uint8_t non_tick_kill = (uint8_t)(bad_rc102 | bad_raw | bad_ros | bad_ifm | bad_p1_k);
+    uint8_t l01_reepoch   = (l01_ok != 0u) && (non_tick_kill == 0u) && (in->tick_in > 0u) &&
+                            ((st->kill_latched != 0u) || (st->trap_latched != 0u) || (st->last_tick == 0xFFFFu));
+
+    uint8_t bad_tick  = ((!l01_reepoch) && (in->tick_in <= st->last_tick)) ? 1u : 0u;
+    uint8_t hard_kill = (uint8_t)(non_tick_kill | bad_tick);
 
     uint8_t out_state = IREI_GATE_HOLD;
     uint8_t actuate   = 0u;
 
-    st->last_tick = next_tick;
-
-    if (hard_kill != 0u) {
-        st->kill_latched = 1u;
+    if (l01_reepoch != 0u) {
+        st->last_tick    = in->tick_in;
+        st->kill_latched = 0u;
+        st->trap_latched = 0u;
         st->rfm_p        = 0u;
-        out_state        = IREI_GATE_KILL;
-    } else if (st->kill_latched != 0u) {
-        if ((in->l01_reset_stb != 0u) && (in->l01_token == IREI_L01_TOKEN_MAGIC)) {
-            st->kill_latched = 0u;
-            st->trap_latched = 0u;
-            st->rfm_p        = 0u;
-            out_state        = IREI_GATE_HOLD;
-        } else {
-            out_state = IREI_GATE_KILL;
-        }
-    } else if (st->trap_latched != 0u) {
-        if ((in->l01_reset_stb != 0u) && (in->l01_token == IREI_L01_TOKEN_MAGIC)) {
-            st->trap_latched = 0u;
-            st->rfm_p        = 0u;
-            out_state        = IREI_GATE_HOLD;
-        } else {
-            out_state = IREI_GATE_TRAP;
-        }
-    } else if (st->rfm_p == 0u) {
-        st->rfm_a         = ((uint32_t)in->s_a << 16) | (uint32_t)in->s_b;
-        st->rfm_b         = irei_iks_feistel_fwd(in->s_a, in->s_b, in->m_ab, in->m_ba);
-        st->rosetta_tag_q = in->tag_sym;
-        st->cand_ifm_q    = in->cand_ifm_mask;
-        st->rfm_p         = 1u;
-        out_state         = IREI_GATE_HOLD;
+        out_state        = IREI_GATE_HOLD;
     } else {
-        uint32_t rx_b = st->rfm_b ^ in->rfm_fault_xor;
-        uint32_t rec  = irei_iks_feistel_inv(rx_b, in->m_ab, in->m_ba);
-        st->rfm_p = 0u;
+        if (bad_tick == 0u) {
+            st->last_tick = in->tick_in;
+        }
 
-        if (rec != st->rfm_a) {
-            st->trap_latched = 1u;
-            out_state        = IREI_GATE_TRAP;
-        } else if ((in->latency_ticks > IREI_LAT_ACTIVE_MAX) || (in->pi_risk >= in->tau_limit)) {
-            st->trap_latched = 1u;
-            out_state        = IREI_GATE_TRAP;
+        if (hard_kill != 0u) {
+            st->kill_latched = 1u;
+            st->rfm_p        = 0u;
+            out_state        = IREI_GATE_KILL;
+        } else if (st->kill_latched != 0u) {
+            out_state = IREI_GATE_KILL;
+        } else if (st->trap_latched != 0u) {
+            out_state = IREI_GATE_TRAP;
+        } else if (st->rfm_p == 0u) {
+            st->rfm_a         = ((uint32_t)in->s_a << 16) | (uint32_t)in->s_b;
+            st->rfm_b         = irei_iks_feistel_fwd(in->s_a, in->s_b, in->m_ab, in->m_ba);
+            st->m_ab_q        = in->m_ab;
+            st->m_ba_q        = in->m_ba;
+            st->rosetta_tag_q = in->tag_sym;
+            st->cand_ifm_q    = in->cand_ifm_mask;
+            st->rfm_p         = 1u;
+            out_state         = IREI_GATE_HOLD;
         } else {
-            uint16_t delta_ifm = (uint16_t)(st->cand_ifm_q & (uint16_t)(~st->ifm_fuse_q));
-            uint16_t delta_pop = irei_popcount16(delta_ifm);
-            uint16_t req_heat  = irei_landauer_krj(delta_pop);
+            uint8_t mask_tamper = ((in->m_ab != st->m_ab_q) || (in->m_ba != st->m_ba_q)) ? 1u : 0u;
+            uint32_t rx_b       = st->rfm_b ^ in->rfm_fault_xor;
+            uint32_t rec        = irei_iks_feistel_inv(rx_b, st->m_ab_q, st->m_ba_q);
+            st->rfm_p = 0u;
 
-            if ((in->w_ext_id == 0u) || (in->paid_heat_krj < req_heat)) {
-                out_state = IREI_GATE_HOLD;
+            if ((mask_tamper != 0u) || (rec != st->rfm_a)) {
+                st->trap_latched = 1u;
+                out_state        = IREI_GATE_TRAP;
+            } else if ((in->latency_ticks > IREI_LAT_ACTIVE_MAX) || (in->pi_risk >= in->tau_limit)) {
+                st->trap_latched = 1u;
+                out_state        = IREI_GATE_TRAP;
             } else {
-                uint16_t fuse_next = (uint16_t)(st->ifm_fuse_q | delta_ifm);
-                uint32_t tag_pack  = ((uint32_t)st->rosetta_tag_q << 16) | (uint32_t)fuse_next;
-                uint32_t mix_in    = st->wal_tag ^ st->rfm_a ^ tag_pack;
-                st->ifm_fuse_q   = fuse_next;
-                st->commit_count = (uint16_t)(st->commit_count + 1u);
-                st->wal_tag      = irei_rotl32_7(mix_in) + (uint32_t)in->w_ext_id;
-                out_state        = IREI_GATE_OPEN;
-                actuate          = 1u;
+                uint16_t delta_ifm = (uint16_t)(st->cand_ifm_q & (uint16_t)(~st->ifm_fuse_q));
+                uint16_t delta_pop = irei_popcount16(delta_ifm);
+                uint32_t req_heat  = irei_landauer_krj(delta_pop);
+
+                if ((in->w_ext_id == 0u) || ((uint32_t)in->paid_heat_krj < req_heat) || (st->commit_count == 0xFFFFu)) {
+                    out_state = IREI_GATE_HOLD;
+                } else {
+                    uint16_t fuse_next = (uint16_t)(st->ifm_fuse_q | delta_ifm);
+                    uint32_t tag_pack  = ((uint32_t)st->rosetta_tag_q << 16) | (uint32_t)fuse_next;
+                    uint32_t mix_in    = st->wal_tag ^ st->rfm_a ^ tag_pack;
+                    st->ifm_fuse_q   = fuse_next;
+                    st->commit_count = (uint16_t)(st->commit_count + 1u);
+                    st->wal_tag      = irei_rotl32_7(mix_in) + (uint32_t)in->w_ext_id;
+                    out_state        = IREI_GATE_OPEN;
+                    actuate          = 1u;
+                }
             }
         }
     }

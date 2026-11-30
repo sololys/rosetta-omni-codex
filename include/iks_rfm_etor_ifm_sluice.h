@@ -5,8 +5,6 @@
  * Rosetta-OMNI-Codex v1.3 — Elementary Consequence Sluice Chain
  * (IKS -> RFM (A, B, P) -> Rosetta -> E-TOR / DST -> Monotonic IFM OR-Fuse)
  * =========================================================================
- * Zero floating-point, zero hardware multipliers (0 DSP), cycle-accurate C11
- * twin of rtl/iks_rfm_etor_ifm_sluice.sv and engines/iks_rfm_etor_ifm_sluice.py.
  */
 
 #include <stdint.h>
@@ -32,6 +30,8 @@ typedef struct {
     uint16_t last_tick;
     uint32_t rfm_a;
     uint32_t rfm_b;
+    uint16_t m_ab_q;
+    uint16_t m_ba_q;
     uint8_t  rfm_p;
     uint16_t rosetta_tag_q;
     uint16_t cand_ifm_q;
@@ -99,9 +99,11 @@ uint32_t irei_iks_feistel_inv(
     uint16_t m_ba
 );
 
-uint16_t irei_landauer_krj(uint16_t n_bits);
+uint32_t irei_landauer_krj(uint16_t n_bits);
 
 void irei_sluice_init(irei_sluice_state_t *st);
+
+void irei_sluice_logic_reset(irei_sluice_state_t *st);
 
 void irei_sluice_step(
     irei_sluice_state_t *st,

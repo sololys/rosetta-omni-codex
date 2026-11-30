@@ -2,8 +2,8 @@
 """
 Three-Way Bit-Exact Parity & iCE40UP5K Synthesis Suite for v1.3 Elementary Sluice
 =================================================================================
-Verifies XOR == 0 across Python, ISO C11, and SystemVerilog RTL across all 20
-IKS -> RFM (A, B, P) -> Rosetta -> E-TOR/DST -> IFM vectors.
+Verifies XOR == 0 across Python, ISO C11, and SystemVerilog RTL across all 25
+IKS -> RFM (A, B, P) -> Rosetta -> E-TOR/DST -> IFM vectors + RESET_logic != RESET_safety.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from engines.iks_rfm_etor_ifm_sluice import (  # noqa: E402
     IreiStepIn,
     irei_iks_feistel_fwd,
     irei_iks_feistel_inv,
+    irei_landauer_krj,
     irei_naive_simultaneous_step,
 )
 
@@ -36,10 +37,12 @@ def _extract_vec_lines(stdout: str) -> List[str]:
 
 
 class TestIreiSluiceParity(unittest.TestCase):
-    def test_simultaneous_non_involution_vs_feistel_bijection(self) -> None:
+    def test_simultaneous_non_involution_vs_feistel_bijection_and_landauer(self) -> None:
         a1, b1 = irei_naive_simultaneous_step(0x1234, 0x5678, 0xFFFF, 0xFFFF)
         a2, _ = irei_naive_simultaneous_step(a1, b1, 0xFFFF, 0xFFFF)
         self.assertNotEqual(a2, 0x1234)
+        self.assertEqual(irei_landauer_krj(23), 65642)
+        self.assertEqual(irei_landauer_krj(65535), 187036890)
 
         rng = random.Random(20261130)
         for _ in range(128):
@@ -51,8 +54,8 @@ class TestIreiSluiceParity(unittest.TestCase):
             inv = irei_iks_feistel_inv(fwd, m_ab, m_ba)
             self.assertEqual(inv, ((s_a << 16) | s_b))
 
-    def test_20_step_elementary_sluice_c11_rtl_python_xor_zero(self) -> None:
-        vecs = [IreiStepIn(tick_in=i + 1) for i in range(20)]
+    def test_25_step_elementary_sluice_c11_rtl_python_xor_zero(self) -> None:
+        vecs = [IreiStepIn(tick_in=i + 1) for i in range(25)]
         vecs[1] = replace(vecs[1], paid_heat_krj=5708, w_ext_id=0x1001)
         vecs[2] = replace(vecs[2], cand_ifm_mask=0x0007)
         vecs[3] = replace(vecs[3], cand_ifm_mask=0x0007, w_ext_id=0x0000)
@@ -74,6 +77,11 @@ class TestIreiSluiceParity(unittest.TestCase):
             l01_reset_stb=1,
             l01_token=IREI_L01_TOKEN_MAGIC,
         )
+        vecs[20] = replace(vecs[20], l01_reset_stb=1, l01_token=IREI_L01_TOKEN_MAGIC)
+        vecs[21] = replace(vecs[21], tick_in=65534)
+        vecs[22] = replace(vecs[22], tick_in=65535, m_ab=0x5555)
+        vecs[23] = replace(vecs[23], tick_in=65535)
+        vecs[24] = replace(vecs[24], tick_in=1, l01_reset_stb=1, l01_token=IREI_L01_TOKEN_MAGIC)
 
         sl = IreiSluice()
         py_lines: List[str] = []
@@ -84,7 +92,10 @@ class TestIreiSluiceParity(unittest.TestCase):
                 f"p={out.rfm_p} fuse=0x{out.ifm_fuse:04x} kill={out.kill_latched} "
                 f"trap={out.trap_latched} cnt={out.commit_count} wal=0x{out.wal_tag:08x}"
             )
-        self.assertEqual(len(py_lines), 20)
+        self.assertEqual(len(py_lines), 25)
+        sl.logic_reset()
+        self.assertEqual(sl.ifm_fuse_q, 0x0007)
+        self.assertEqual(sl.commit_count, 2)
 
         with tempfile.TemporaryDirectory() as tmp:
             tmpdir = Path(tmp)

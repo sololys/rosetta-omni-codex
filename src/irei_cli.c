@@ -1,5 +1,5 @@
 /*
- * Rosetta-OMNI-Codex v1.3 — Elementary Sluice 20-Vector CLI Runner
+ * Rosetta-OMNI-Codex v1.3 — Elementary Sluice 25-Vector CLI Runner
  * ================================================================
  */
 
@@ -47,45 +47,57 @@ int main(void) {
     if (inv != 0x12345678u) {
         return 1;
     }
+    if (irei_landauer_krj(23u) != 65642u) {
+        return 1;
+    }
 
-    irei_step_in_t vecs[20];
-    for (unsigned i = 0u; i < 20u; ++i) {
+    irei_step_in_t vecs[25];
+    for (unsigned i = 0u; i < 25u; ++i) {
         vecs[i] = make_nominal((uint16_t)(i + 1u));
     }
 
-    vecs[1].paid_heat_krj       = 5708u;
-    vecs[1].w_ext_id            = 0x1001u;
-    vecs[2].cand_ifm_mask       = 0x0007u;
-    vecs[3].cand_ifm_mask       = 0x0007u;
-    vecs[3].w_ext_id            = 0x0000u;
-    vecs[4].cand_ifm_mask       = 0x0007u;
-    vecs[5].cand_ifm_mask       = 0x0007u;
-    vecs[5].w_ext_id            = 0x1002u;
-    vecs[5].paid_heat_krj       = 2853u;
-    vecs[6].cand_ifm_mask       = 0x0007u;
-    vecs[7].cand_ifm_mask       = 0x0007u;
-    vecs[7].w_ext_id            = 0x1003u;
-    vecs[7].paid_heat_krj       = 2854u;
-    vecs[9].rfm_fault_xor       = 0x00000008u;
-    vecs[11].l01_reset_stb      = 1u;
-    vecs[11].l01_token          = IREI_L01_TOKEN_MAGIC;
-    vecs[13].latency_ticks      = 26000u;
-    vecs[14].l01_reset_stb      = 1u;
-    vecs[14].l01_token          = IREI_L01_TOKEN_MAGIC;
-    vecs[15].ifm_clear_mask     = 0x0001u;
-    vecs[16].l01_reset_stb      = 1u;
-    vecs[16].l01_token          = 0xDEADBEEFu;
-    vecs[17].l01_reset_stb      = 1u;
-    vecs[17].l01_token          = IREI_L01_TOKEN_MAGIC;
-    vecs[18].req_raw_export     = 1u;
+    vecs[1].paid_heat_krj        = 5708u;
+    vecs[1].w_ext_id             = 0x1001u;
+    vecs[2].cand_ifm_mask        = 0x0007u;
+    vecs[3].cand_ifm_mask        = 0x0007u;
+    vecs[3].w_ext_id             = 0x0000u;
+    vecs[4].cand_ifm_mask        = 0x0007u;
+    vecs[5].cand_ifm_mask        = 0x0007u;
+    vecs[5].w_ext_id             = 0x1002u;
+    vecs[5].paid_heat_krj        = 2853u;
+    vecs[6].cand_ifm_mask        = 0x0007u;
+    vecs[7].cand_ifm_mask        = 0x0007u;
+    vecs[7].w_ext_id             = 0x1003u;
+    vecs[7].paid_heat_krj        = 2854u;
+    vecs[9].rfm_fault_xor        = 0x00000008u;
+    vecs[11].l01_reset_stb       = 1u;
+    vecs[11].l01_token           = IREI_L01_TOKEN_MAGIC;
+    vecs[13].latency_ticks       = 26000u;
+    vecs[14].l01_reset_stb       = 1u;
+    vecs[14].l01_token           = IREI_L01_TOKEN_MAGIC;
+    vecs[15].ifm_clear_mask      = 0x0001u;
+    vecs[16].l01_reset_stb       = 1u;
+    vecs[16].l01_token           = 0xDEADBEEFu;
+    vecs[17].l01_reset_stb       = 1u;
+    vecs[17].l01_token           = IREI_L01_TOKEN_MAGIC;
+    vecs[18].req_raw_export      = 1u;
     vecs[19].claim_d2_reversible = 1u;
-    vecs[19].l01_reset_stb      = 1u;
-    vecs[19].l01_token          = IREI_L01_TOKEN_MAGIC;
+    vecs[19].l01_reset_stb       = 1u;
+    vecs[19].l01_token           = IREI_L01_TOKEN_MAGIC;
+    vecs[20].l01_reset_stb       = 1u;
+    vecs[20].l01_token           = IREI_L01_TOKEN_MAGIC;
+    vecs[21].tick_in             = 65534u;
+    vecs[22].tick_in             = 65535u;
+    vecs[22].m_ab                = 0x5555u;
+    vecs[23].tick_in             = 65535u;
+    vecs[24].tick_in             = 1u;
+    vecs[24].l01_reset_stb       = 1u;
+    vecs[24].l01_token           = IREI_L01_TOKEN_MAGIC;
 
     irei_sluice_state_t st;
     irei_sluice_init(&st);
 
-    for (unsigned i = 0u; i < 20u; ++i) {
+    for (unsigned i = 0u; i < 25u; ++i) {
         irei_step_out_t out;
         irei_sluice_step(&st, &vecs[i], &out);
         printf(
@@ -100,6 +112,11 @@ int main(void) {
             (unsigned)out.commit_count,
             (unsigned)out.wal_tag
         );
+    }
+
+    irei_sluice_logic_reset(&st);
+    if (st.ifm_fuse_q != 0x0007u || st.commit_count != 2u) {
+        return 1;
     }
     return 0;
 }
