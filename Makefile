@@ -29,9 +29,11 @@ c11: $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c src/sha256_ledger.c -o $(BUILD_DIR)/sha256_ledger.o
 	$(CC) $(CFLAGS) -c src/rosetta_hw_primitives.c -o $(BUILD_DIR)/rosetta_hw_primitives.o
 	$(CC) $(CFLAGS) -c src/doc78_tnd_sluice.c -o $(BUILD_DIR)/doc78_tnd_sluice.o
+	$(CC) $(CFLAGS) -c src/iks_rfm_etor_ifm_sluice.c -o $(BUILD_DIR)/iks_rfm_etor_ifm_sluice.o
 	$(CC) $(CFLAGS) $(BUILD_DIR)/rosetta_omni_codex.o src/rosetta_omni_cli.c -o $(BUILD_DIR)/rosetta_omni_cli
 	$(CC) $(CFLAGS) $(BUILD_DIR)/rosetta_omni_codex.o $(BUILD_DIR)/sha256_ledger.o $(BUILD_DIR)/rosetta_hw_primitives.o src/rosetta_hw_cli.c -o $(BUILD_DIR)/rosetta_hw_cli
 	$(CC) $(CFLAGS) $(BUILD_DIR)/doc78_tnd_sluice.o src/doc78_cli.c -o $(BUILD_DIR)/doc78_cli
+	$(CC) $(CFLAGS) $(BUILD_DIR)/iks_rfm_etor_ifm_sluice.o src/irei_cli.c -o $(BUILD_DIR)/irei_cli
 	$(CC) $(CFLAGS) $(BUILD_DIR)/rosetta_omni_codex.o $(BUILD_DIR)/sha256_ledger.o $(BUILD_DIR)/rosetta_hw_primitives.o $(BUILD_DIR)/doc78_tnd_sluice.o tests/test_rosetta_omni_c11.c -o $(BUILD_DIR)/test_rosetta_omni_c11
 	./$(BUILD_DIR)/test_rosetta_omni_c11
 
@@ -44,6 +46,8 @@ ubsan: $(BUILD_DIR)
 	./$(BUILD_DIR)/rosetta_hw_cli_ubsan > $(BUILD_DIR)/ubsan_hw_vectors.txt
 	$(CC) $(SANFLAGS) src/doc78_tnd_sluice.c src/doc78_cli.c -o $(BUILD_DIR)/doc78_cli_ubsan
 	./$(BUILD_DIR)/doc78_cli_ubsan > $(BUILD_DIR)/ubsan_doc78_vectors.txt
+	$(CC) $(SANFLAGS) src/iks_rfm_etor_ifm_sluice.c src/irei_cli.c -o $(BUILD_DIR)/irei_cli_ubsan
+	./$(BUILD_DIR)/irei_cli_ubsan > $(BUILD_DIR)/ubsan_irei_vectors.txt
 
 rtl: $(BUILD_DIR)
 	iverilog -g2012 -Wall -o $(BUILD_DIR)/tb_rosetta_omni_codex.vvp rtl/rosetta_membrane.sv rtl/rosetta_omni_codex_top.sv rtl/tb_rosetta_omni_codex.sv
@@ -55,19 +59,23 @@ rtl: $(BUILD_DIR)
 	iverilog -g2012 -Wall -o $(BUILD_DIR)/tb_doc78_sluice.vvp rtl/doc78_tnd_sluice.sv rtl/tb_doc78_sluice.sv
 	vvp -N $(BUILD_DIR)/tb_doc78_sluice.vvp > $(BUILD_DIR)/rtl_doc78_vectors.txt
 	@tail -n 1 $(BUILD_DIR)/rtl_doc78_vectors.txt
+	iverilog -g2012 -Wall -o $(BUILD_DIR)/tb_iks_rfm_etor_ifm.vvp rtl/iks_rfm_etor_ifm_sluice.sv rtl/tb_iks_rfm_etor_ifm.sv
+	vvp -N $(BUILD_DIR)/tb_iks_rfm_etor_ifm.vvp > $(BUILD_DIR)/rtl_irei_vectors.txt
+	@tail -n 1 $(BUILD_DIR)/rtl_irei_vectors.txt
 
 yosys: $(BUILD_DIR)
 	yosys -q -p "read_verilog -sv rtl/rosetta_membrane.sv rtl/rosetta_omni_codex_top.sv; hierarchy -check -top rosetta_omni_codex_top; proc; opt -fast; check -assert; scc -expect 0; stat -top rosetta_omni_codex_top" > $(BUILD_DIR)/yosys_stat.txt
 	yosys -q -p "read_verilog -sv rtl/rosetta_hw_primitives.sv; proc; opt -fast; check -assert; scc -expect 0; stat" > $(BUILD_DIR)/yosys_hw_stat.txt
 	yosys -q -p "read_verilog -sv rtl/doc78_tnd_sluice.sv; hierarchy -check -top doc78_tnd_sluice; proc; opt -fast; check -assert; scc -expect 0; stat -top doc78_tnd_sluice" > $(BUILD_DIR)/yosys_doc78_stat.txt
 	yosys -q -p "read_verilog -sv rtl/doc78_tnd_sluice.sv; synth_ice40 -top doc78_ice40_sg48_top; stat -top doc78_ice40_sg48_top" > $(BUILD_DIR)/yosys_doc78_ice40.txt
-	@echo "[YOSYS_PASS] Synthesizable RTL & Lattice iCE40UP5K-SG48 synthesis verified across codex, v1.1 primitives, & v1.2 Doc78 sluice."
+	yosys -q -p "read_verilog -sv rtl/iks_rfm_etor_ifm_sluice.sv; hierarchy -check -top iks_rfm_etor_ifm_sluice; proc; opt -fast; check -assert; scc -expect 0; synth_ice40 -top iks_rfm_etor_ifm_sluice; stat -top iks_rfm_etor_ifm_sluice" > $(BUILD_DIR)/yosys_irei_ice40.txt
+	@echo "[YOSYS_PASS] Synthesizable RTL & Lattice iCE40UP5K-SG48 synthesis verified across codex, v1.1 primitives, v1.2 Doc78, & v1.3 elementary sluice."
 
 python:
 	python3 -B -m unittest discover -s tests -p "test_*.py" -v
 
 hygiene: c11
-	python3 -B scripts/check_surface_and_zero_float.py --obj $(BUILD_DIR)/rosetta_omni_codex.o --obj $(BUILD_DIR)/sha256_ledger.o --obj $(BUILD_DIR)/rosetta_hw_primitives.o --obj $(BUILD_DIR)/doc78_tnd_sluice.o
+	python3 -B scripts/check_surface_and_zero_float.py --obj $(BUILD_DIR)/rosetta_omni_codex.o --obj $(BUILD_DIR)/sha256_ledger.o --obj $(BUILD_DIR)/rosetta_hw_primitives.o --obj $(BUILD_DIR)/doc78_tnd_sluice.o --obj $(BUILD_DIR)/iks_rfm_etor_ifm_sluice.o
 
 manifest:
 	python3 -B scripts/verify_manifest.py --write
