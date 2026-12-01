@@ -178,7 +178,12 @@ class IreiSluice:
         actuate = 0
 
         if l01_reepoch == 1:
-            self.last_tick = inp.tick_in & 0xFFFF
+            t16 = inp.tick_in & 0xFFFF
+            l01_mix = (
+                self.wal_tag ^ IREI_L01_TOKEN_MAGIC ^ (((self.commit_count & 0xFFFF) << 16) | t16)
+            ) & 0xFFFFFFFF
+            self.wal_tag = (rotl32_7(l01_mix) + (self.ifm_fuse_q & 0xFFFF)) & 0xFFFFFFFF
+            self.last_tick = t16
             self.kill_latched = 0
             self.trap_latched = 0
             self.rfm_p = 0
