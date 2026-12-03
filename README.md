@@ -2,7 +2,7 @@
 
 [![ORCID](https://img.shields.io/badge/ORCID-0009--0006--0431--6637-A6CE39?style=flat-square)](https://orcid.org/0009-0006-0431-6637)
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24032490-4a5568?style=flat-square)](https://doi.org/10.5281/zenodo.24032490)
-[![License: MIT](https://img.shields.io/badge/License-MIT-4a5568?style=flat-square)](LICENSE)
+[![License: All Rights Reserved](https://img.shields.io/badge/License-ALL__RIGHTS__RESERVED-2d3748?style=flat-square)](LICENSE)
 
 > **Constellation Coordinate:** [`(0,0) sololys`](https://github.com/sololys) — [`1 · Word`](https://github.com/sololys/skrivevaerelset) → [`2 · Draft`](https://github.com/sololys/epistemic-architectures-notes) → [`3 · Rule`](https://github.com/sololys/epistemic-architectures) → [`4 · Gate`](https://github.com/sololys/ky-rox-public-demonstrators) → [`5 · Seal`](https://github.com/sololys/monolitt) · **Constitutional Kernel:** `rosetta-omni-codex`
 
@@ -15,7 +15,7 @@ Before current ever reaches a coil, there is an air gap, cold bakelite under the
 3. **Pure Python 3.10+ Standard Library (`engines/`):** Exact-integer reference model enforced by AST inspection, paired with the fail-closed [`FASE-SPEIL` PR Candidate Gate](scripts/pr_fase_speil_gate.py).
 
 * **Author:** Marius Egerhei Torjusen · Risør, Norway ([ORCID `0009-0006-0431-6637`](https://orcid.org/0009-0006-0431-6637))
-* **Epistemic Boundary (`INSPIRED_BY != IMPLEMENTS != PROVES`):** Bounded `L1` / `L1.5` deterministic software and RTL simulation (`0 mV` / `5000 mV` integer states; software SHA-256 hash chain, not physical WORM media; zero operational authority). Full boundary contract: [`CLAIM_BOUNDARY.md`](CLAIM_BOUNDARY.md).
+* **Epistemic Boundary (`INSPIRED_BY != IMPLEMENTS != PROVES`):** Bounded `L1` / `L1.5` deterministic software and RTL simulation (`0 mV` / `5000 mV` integer states; software SHA-256 hash chain, not physical WORM media; zero operational authority). Full boundary & IP contract: [`CLAIM_BOUNDARY.md`](CLAIM_BOUNDARY.md) · [`LICENSE`](LICENSE) · [`NOTICE`](NOTICE).
 
 ---
 
